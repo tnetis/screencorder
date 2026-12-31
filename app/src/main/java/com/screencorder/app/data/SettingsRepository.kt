@@ -3,6 +3,7 @@ package com.screencorder.app.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -27,6 +28,7 @@ class SettingsRepository(context: Context) {
             codec = prefs[KEY_CODEC].toEnum(VideoCodec.AVC),
             audioSource = prefs[KEY_AUDIO_SOURCE].toEnum(AudioSourceMode.NONE),
             audioBitrateKbps = prefs[KEY_AUDIO_BITRATE] ?: RecordingSettings.DEFAULT_AUDIO_BITRATE_KBPS,
+            stopOnScreenOff = prefs[KEY_STOP_ON_SCREEN_OFF] ?: true,
         ).sanitized()
     }
 
@@ -39,6 +41,7 @@ class SettingsRepository(context: Context) {
             prefs[KEY_CODEC] = s.codec.name
             prefs[KEY_AUDIO_SOURCE] = s.audioSource.name
             prefs[KEY_AUDIO_BITRATE] = s.audioBitrateKbps
+            prefs[KEY_STOP_ON_SCREEN_OFF] = s.stopOnScreenOff
         }
     }
 
@@ -52,5 +55,6 @@ class SettingsRepository(context: Context) {
         val KEY_CODEC = stringPreferencesKey("codec")
         val KEY_AUDIO_SOURCE = stringPreferencesKey("audio_source")
         val KEY_AUDIO_BITRATE = intPreferencesKey("audio_bitrate_kbps")
+        val KEY_STOP_ON_SCREEN_OFF = booleanPreferencesKey("stop_on_screen_off")
     }
 }

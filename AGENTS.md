@@ -68,7 +68,7 @@ app/src/main/java/com/screencorder/app/
 │                                    # polling de estado del servicio, lista de grabaciones
 ├── data/
 │   ├── RecordingSettings.kt         # Modelo inmutable (FPS, bitrates, resolución,
-│   │                                # códec, AudioSourceMode) + MB/min + sanitización
+│   │                                # códec, AudioSourceMode, stopOnScreenOff) + MB/min + sanitización
 │   ├── SettingsRepository.kt        # DataStore Preferences (nunca SharedPreferences a mano)
 │   └── RecordingsRepository.kt      # MediaStore: crear pending, publicar, borrar, LISTAR
 ├── recording/

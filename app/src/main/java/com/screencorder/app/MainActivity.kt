@@ -1,6 +1,7 @@
 package com.screencorder.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -194,6 +195,9 @@ class MainActivity : ComponentActivity() {
             },
             onRefreshRecordings = {
                 scope.launch { reloadRecordings() }
+            },
+            onBack = {
+                (context as? Activity)?.finish()
             },
         )
     }

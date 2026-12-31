@@ -5,7 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
@@ -34,6 +37,7 @@ class RecordingService : Service() {
 
     private var engine: ScreenRecorderEngine? = null
     private var startedAtMs: Long = 0L
+    private var screenOffReceiver: BroadcastReceiver? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -63,6 +67,7 @@ class RecordingService : Service() {
     override fun onDestroy() {
         isRecording = false
         isPaused = false
+        unregisterScreenOffReceiver()
         try {
             engine?.stop()
         } catch (_: Exception) {
@@ -124,6 +129,7 @@ class RecordingService : Service() {
                     isRecording = false
                     isPaused = false
                     engine = null
+                    unregisterScreenOffReceiver()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     showToast(getString(R.string.recording_saved_toast))
@@ -151,9 +157,47 @@ class RecordingService : Service() {
         engine = recorder
         try {
             recorder.start()
+            registerScreenOffReceiverIfNeeded(settings)
         } catch (e: Exception) {
             engine = null
             finishWithError("No se pudo grabar: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Optional "finish when the screen locks" behaviour: a receiver for
+     * ACTION_SCREEN_OFF lives only for the duration of one recording.
+     */
+    private fun registerScreenOffReceiverIfNeeded(settings: RecordingSettings) {
+        if (!settings.stopOnScreenOff || screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action == Intent.ACTION_SCREEN_OFF) {
+                    stopRecording()
+                }
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_SCREEN_OFF)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(receiver, filter)
+            }
+            screenOffReceiver = receiver
+        } catch (_: Exception) {
+            // Receiver registration is best-effort; recording continues anyway.
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        val receiver = screenOffReceiver ?: return
+        screenOffReceiver = null
+        try {
+            unregisterReceiver(receiver)
+        } catch (_: Exception) {
+            // Already unregistered.
         }
     }
 
@@ -170,6 +214,7 @@ class RecordingService : Service() {
         isRecording = false
         isPaused = false
         engine = null
+        unregisterScreenOffReceiver()
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
@@ -275,6 +320,7 @@ class RecordingService : Service() {
         private const val EXTRA_CODEC = "codec"
         private const val EXTRA_AUDIO_SOURCE = "audio_source"
         private const val EXTRA_AUDIO_BITRATE = "audio_bitrate_kbps"
+        private const val EXTRA_STOP_ON_SCREEN_OFF = "stop_on_screen_off"
 
         private const val RESULT_CANCELED_FALLBACK = 0 // Activity.RESULT_CANCELED
         private const val CHANNEL_ID = "recording"
@@ -305,6 +351,7 @@ class RecordingService : Service() {
             intent.putExtra(EXTRA_CODEC, s.codec.name)
             intent.putExtra(EXTRA_AUDIO_SOURCE, s.audioSource.name)
             intent.putExtra(EXTRA_AUDIO_BITRATE, s.audioBitrateKbps)
+            intent.putExtra(EXTRA_STOP_ON_SCREEN_OFF, s.stopOnScreenOff)
         }
 
         private fun settingsFromIntent(intent: Intent?): RecordingSettings {
@@ -342,6 +389,7 @@ class RecordingService : Service() {
                     EXTRA_AUDIO_BITRATE,
                     RecordingSettings.DEFAULT_AUDIO_BITRATE_KBPS,
                 ),
+                stopOnScreenOff = intent.getBooleanExtra(EXTRA_STOP_ON_SCREEN_OFF, true),
             ).sanitized()
         }
     }

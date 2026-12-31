@@ -1,5 +1,7 @@
 package com.screencorder.app.ui
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,30 +13,39 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.screencorder.app.R
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingItem
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
 import com.screencorder.app.data.VideoCodec
+import com.screencorder.app.recording.EncoderCapabilities
 import java.util.Locale
 
 /**
- * Minimal Phase-2 controls screen. Settings are applied immediately when
- * tapped (and persisted by the caller); recording itself is delegated to
- * the foreground service.
+ * Phase-3 controls screen, modelled on the system screen-recorder settings
+ * page: a list of parameters (title + description + current value with a
+ * dropdown selector), then recording options with switches, the record
+ * controls and the local recordings list.
  */
 @Composable
 fun HomeScreen(
@@ -52,18 +63,32 @@ fun HomeScreen(
     onShare: (RecordingItem) -> Unit,
     onDelete: (RecordingItem) -> Unit,
     onRefreshRecordings: () -> Unit,
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val metrics = LocalContext.current.resources.displayMetrics
+
+    fun resolutionSize(mode: ResolutionMode): String {
+        val (w, h) = EncoderCapabilities.fitSize(metrics.widthPixels, metrics.heightPixels, mode)
+        return "${w}×${h}"
+    }
+
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
         Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
+            text = "←",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier
+                .clickable { onBack() }
+                .padding(8.dp),
+        )
+        Text(
+            text = "Grabadora de pantalla",
+            style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
@@ -79,74 +104,93 @@ fun HomeScreen(
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
         )
+
         Spacer(modifier = Modifier.height(20.dp))
+        SectionHeader("Parámetros de grabación")
 
-        SectionTitle("Velocidad de fotogramas")
-        OptionRow(
-            options = FrameRate.entries,
-            selected = settings.frameRate,
-            label = { it.label },
-        ) { onSettingsChange(settings.copy(frameRate = it)) }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        SectionTitle("Bitrate de video")
-        RecordingSettings.VIDEO_BITRATE_PRESETS_MBPS.chunked(3).forEach { chunk ->
-            OptionRow(
-                options = chunk,
-                selected = settings.videoBitrateMbps,
-                label = { "$it Mbps" },
-            ) { onSettingsChange(settings.copy(videoBitrateMbps = it)) }
-            Spacer(modifier = Modifier.height(8.dp))
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-        SectionTitle("Resolución")
-        OptionRow(
+        SettingRow(
+            title = "Resolución",
+            description = "Videos con mayor resolución se ven más nítidos",
+            value = resolutionSize(settings.resolution),
             options = ResolutionMode.entries,
             selected = settings.resolution,
-            label = { it.label },
-        ) { onSettingsChange(settings.copy(resolution = it)) }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        SectionTitle("Códec de video")
-        OptionRow(
+            optionLabel = { "${it.label} · ${resolutionSize(it)}" },
+            onSelect = { onSettingsChange(settings.copy(resolution = it)) },
+        )
+        SettingRow(
+            title = "Calidad de video",
+            description = "Mayor calidad significa archivos más pesados",
+            value = "${settings.videoBitrateMbps} Mbps",
+            options = RecordingSettings.VIDEO_BITRATE_PRESETS_MBPS,
+            selected = settings.videoBitrateMbps,
+            optionLabel = { "$it Mbps" },
+            onSelect = { onSettingsChange(settings.copy(videoBitrateMbps = it)) },
+        )
+        SettingRow(
+            title = "Códec de video",
+            description = "H.265 ocupa menos con igual calidad; H.264 es más compatible",
+            value = settings.codec.label,
             options = VideoCodec.entries,
             selected = settings.codec,
-            label = { it.label },
-        ) { onSettingsChange(settings.copy(codec = it)) }
-
-        Spacer(modifier = Modifier.height(16.dp))
-        SectionTitle("Audio")
-        OptionRow(
+            optionLabel = { it.label },
+            onSelect = { onSettingsChange(settings.copy(codec = it)) },
+        )
+        SettingRow(
+            title = "Fuente del sonido",
+            description = "Sonidos del sistema o micrófono",
+            value = settings.audioSource.label,
             options = AudioSourceMode.entries,
             selected = settings.audioSource,
-            label = { it.label },
-        ) { onSettingsChange(settings.copy(audioSource = it)) }
-
+            optionLabel = { it.label },
+            onSelect = { onSettingsChange(settings.copy(audioSource = it)) },
+        )
         if (settings.usesAudio) {
-            Spacer(modifier = Modifier.height(16.dp))
-            SectionTitle("Bitrate de audio")
-            OptionRow(
+            SettingRow(
+                title = "Calidad de audio",
+                description = "Mayor calidad significa archivos más pesados",
+                value = "${settings.audioBitrateKbps} kbps",
                 options = RecordingSettings.AUDIO_BITRATE_PRESETS_KBPS,
                 selected = settings.audioBitrateKbps,
-                label = { "$it kbps" },
-            ) { onSettingsChange(settings.copy(audioBitrateKbps = it)) }
+                optionLabel = { "$it kbps" },
+                onSelect = { onSettingsChange(settings.copy(audioBitrateKbps = it)) },
+            )
         }
         if (settings.audioSource == AudioSourceMode.INTERNAL) {
-            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "Algunas apps bloquean la captura de su audio; en ese caso esa app se grabará en silencio.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
             )
         }
+        SettingRow(
+            title = "Tasa de fotogramas",
+            description = "Una tasa de fotogramas más alta reduce el desenfoque del movimiento",
+            value = "${settings.frameRate.fps} fps",
+            options = FrameRate.entries,
+            selected = settings.frameRate,
+            optionLabel = { "${it.fps} fps" },
+            onSelect = { onSettingsChange(settings.copy(frameRate = it)) },
+        )
 
-        Spacer(modifier = Modifier.height(16.dp))
         Text(
             text = "Tamaño estimado: " +
                 String.format(Locale.US, "%.1f", settings.estimatedMegabytesPerMinute()) +
                 " MB por minuto",
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 4.dp),
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+        HorizontalDivider()
+        Spacer(modifier = Modifier.height(12.dp))
+        SectionHeader("Opciones de grabación")
+        SwitchRow(
+            title = "Bloquear la pantalla para finalizar",
+            description = "Terminar la grabación y guardarla al bloquear la pantalla",
+            checked = settings.stopOnScreenOff,
+            onCheckedChange = { onSettingsChange(settings.copy(stopOnScreenOff = it)) },
         )
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -243,6 +287,16 @@ private fun formatSize(sizeBytes: Long): String {
 }
 
 @Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 6.dp),
+    )
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(
         text = text,
@@ -252,37 +306,99 @@ private fun SectionTitle(text: String) {
     Spacer(modifier = Modifier.height(8.dp))
 }
 
+/** List row in the system-recorder style: title + description left, value + selector right. */
 @Composable
-private fun <T> OptionRow(
+private fun <T> SettingRow(
+    title: String,
+    description: String,
+    value: String,
     options: List<T>,
     selected: T,
-    label: (T) -> String,
+    optionLabel: (T) -> String,
     onSelect: (T) -> Unit,
 ) {
-    Row(modifier = Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, option ->
-            if (index > 0) {
-                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true }
+                .padding(vertical = 12.dp),
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            val isSelected = option == selected
-            Button(
-                onClick = { onSelect(option) },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (isSelected) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.secondaryContainer
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = "↕",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(
+                    text = { Text(optionLabel(option)) },
+                    onClick = {
+                        onSelect(option)
+                        expanded = false
                     },
-                    contentColor = if (isSelected) {
-                        MaterialTheme.colorScheme.onPrimary
+                    trailingIcon = if (option == selected) {
+                        { Text("✓") }
                     } else {
-                        MaterialTheme.colorScheme.onSecondaryContainer
+                        null
                     },
-                ),
-                modifier = Modifier.weight(1f),
-            ) {
-                Text(text = label(option), maxLines = 1)
+                )
             }
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(
+    title: String,
+    description: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onCheckedChange(!checked) }
+            .padding(vertical = 12.dp),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Switch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

@@ -40,6 +40,7 @@ data class RecordingSettings(
     val codec: VideoCodec = VideoCodec.AVC,
     val audioSource: AudioSourceMode = AudioSourceMode.NONE,
     val audioBitrateKbps: Int = DEFAULT_AUDIO_BITRATE_KBPS,
+    val stopOnScreenOff: Boolean = true,
 ) {
     val usesAudio: Boolean get() = audioSource != AudioSourceMode.NONE
 
