@@ -7,7 +7,7 @@ import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.MediaMuxer
-import android.media.MediaProjection
+import android.media.projection.MediaProjection
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -340,7 +340,6 @@ class ScreenRecorderEngine(
                     }
                     if (isEos) break
                 }
-                index == MediaCodec.INFO_OUTPUT_STREAM_DONE -> break
                 else -> {
                     // INFO_TRY_AGAIN_LATER
                     if (!running) {

@@ -7,7 +7,7 @@ import android.media.AudioRecord
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
-import android.media.MediaProjection
+import android.media.projection.MediaProjection
 import android.media.MediaRecorder
 import com.screencorder.app.data.AudioSourceMode
 import java.util.concurrent.atomic.AtomicBoolean
@@ -51,7 +51,7 @@ class AudioCaptureEncoder(
         outputChannels = channels
 
         val format = MediaFormat.createAudioFormat(
-            MediaFormat.MIME_TYPE_AUDIO_AAC,
+            MediaFormat.MIMETYPE_AUDIO_AAC,
             sampleRate,
             channels,
         ).apply {
@@ -59,7 +59,7 @@ class AudioCaptureEncoder(
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8_192)
         }
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIME_TYPE_AUDIO_AAC)
+        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoder.start()
         codec = encoder
@@ -194,7 +194,6 @@ class AudioCaptureEncoder(
                     }
                     if (eos) streamDone = true
                 }
-                index == MediaCodec.INFO_OUTPUT_STREAM_DONE -> streamDone = true
                 else -> {
                     // INFO_TRY_AGAIN_LATER: nothing more right now.
                     if (!untilStreamDone) return false

@@ -122,7 +122,11 @@ object EncoderCapabilities {
             null
         } ?: return true
         val fpsOk = try {
-            videoCaps.supportedFrameRates?.contains(fps.toDouble()) ?: true
+            // Per-size range (Double) when available; generic range is Int.
+            val forSize = videoCaps.getSupportedFrameRatesFor(width, height)
+            forSize?.contains(fps.toDouble())
+                ?: videoCaps.supportedFrameRates?.contains(fps)
+                ?: true
         } catch (_: Exception) {
             true
         }
