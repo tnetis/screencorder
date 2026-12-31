@@ -27,6 +27,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewTreeObserver
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -516,9 +517,9 @@ class RecordingService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setPadding(px(5), px(5), px(5), px(5))
+            setPadding(px(3), px(3), px(3), px(3))
             background = GradientDrawable().apply {
-                cornerRadius = px(28).toFloat()
+                cornerRadius = px(21).toFloat()
                 setColor(0xE65F6368.toInt())
             }
         }
@@ -528,11 +529,11 @@ class RecordingService : Service() {
                 setImageResource(drawableRes)
                 contentDescription = description
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(px(8), px(8), px(8), px(8))
+                setPadding(px(6), px(6), px(6), px(6))
                 background = null
-                layoutParams = LinearLayout.LayoutParams(px(40), px(40)).apply {
-                    marginStart = px(3)
-                    marginEnd = px(3)
+                layoutParams = LinearLayout.LayoutParams(px(32), px(32)).apply {
+                    marginStart = px(1)
+                    marginEnd = px(1)
                 }
                 isClickable = true
                 isFocusable = true
@@ -545,9 +546,9 @@ class RecordingService : Service() {
         }
         recordButton.scaleType = ImageView.ScaleType.FIT_CENTER
         recordButton.setPadding(0, 0, 0, 0)
-        recordButton.layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply {
-            marginStart = px(3)
-            marginEnd = px(3)
+        recordButton.layoutParams = LinearLayout.LayoutParams(px(36), px(36)).apply {
+            marginStart = px(1)
+            marginEnd = px(1)
         }
         val folderButton = pillButton(R.drawable.ic_floating_folder, "Recordings") {
             openRecordingsFolder()
@@ -577,11 +578,35 @@ class RecordingService : Service() {
             isCapsuleActive = true
             // Probe once whether this ROM lets us exclude our own overlay
             // from MediaProjection (hidden SurfaceControl skip-capture API).
-            // If it works, the capsule can stay visible while recording
-            // without appearing in the video; otherwise it hides during
-            // recording (see showRecordingCapsule).
-            canSkipCapture = tryExcludeOverlayFromCapture(root)
+            // Must run on first pre-draw: right after addView() the window has
+            // no layout/SurfaceControl yet and the probe would return false.
+            runOnFirstPreDraw(root) {
+                if (overlayView === root) {
+                    canSkipCapture = tryExcludeOverlayFromCapture(root)
+                }
+            }
         }
+    }
+
+    /** Runs [action] once on the first pre-draw pass (layout + SurfaceControl ready). */
+    private fun runOnFirstPreDraw(view: View, action: () -> Unit) {
+        val done = java.util.concurrent.atomic.AtomicBoolean(false)
+        fun runOnce() {
+            if (done.compareAndSet(false, true)) action()
+        }
+        view.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (view.viewTreeObserver.isAlive) {
+                    view.viewTreeObserver.removeOnPreDrawListener(this)
+                }
+                runOnce()
+                return true
+            }
+        })
+        // Safety net in case the first frame never reaches pre-draw.
+        view.postDelayed({
+            if (view.isAttachedToWindow) runOnce()
+        }, 500L)
     }
 
     /** Adds an overlay view keeping the capsule's last dragged position. */
@@ -641,9 +666,9 @@ class RecordingService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setPadding(px(5), px(5), px(5), px(5))
+            setPadding(px(3), px(3), px(3), px(3))
             background = GradientDrawable().apply {
-                cornerRadius = px(28).toFloat()
+                cornerRadius = px(21).toFloat()
                 setColor(0xE65F6368.toInt())
             }
         }
@@ -652,7 +677,7 @@ class RecordingService : Service() {
             contentDescription = "Stop recording"
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = null
-            layoutParams = LinearLayout.LayoutParams(px(46), px(46))
+            layoutParams = LinearLayout.LayoutParams(px(36), px(36))
             isClickable = true
             isFocusable = true
             setOnClickListener { stopRecording() }
@@ -660,9 +685,9 @@ class RecordingService : Service() {
         }
         val timer = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
-            textSize = 20f
+            textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(px(8), 0, px(16), 0)
+            setPadding(px(5), 0, px(11), 0)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -674,11 +699,15 @@ class RecordingService : Service() {
         root.setOnTouchListener(overlayDragListener)
 
         if (addOverlayView(root)) {
-            if (!tryExcludeOverlayFromCapture(root)) {
-                // Capability changed unexpectedly: hide it, never leak into video.
-                hideFloatingControlsNow()
-            } else {
-                startTimerUpdates(timer)
+            // Apply skip-capture BEFORE the window's first frame is drawn;
+            // until then keep the timer stopped and hide on failure.
+            runOnFirstPreDraw(root) {
+                if (overlayView !== root) return@runOnFirstPreDraw
+                if (tryExcludeOverlayFromCapture(root)) {
+                    startTimerUpdates(timer)
+                } else {
+                    hideFloatingControlsNow()
+                }
             }
         }
     }
@@ -696,14 +725,22 @@ class RecordingService : Service() {
             val root = findViewRootImpl(view) ?: return false
             val scClass = Class.forName("android.view.SurfaceControl")
             val surfaceControl: Any? = try {
-                root.javaClass.getMethod("getSurfaceControl").invoke(root)
+                HiddenApiBypass.invoke(
+                    Class.forName("android.view.ViewRootImpl"),
+                    root,
+                    "getSurfaceControl",
+                )
             } catch (_: Exception) {
                 try {
-                    val field = root.javaClass.getDeclaredField("mSurfaceControl")
-                    field.isAccessible = true
-                    field.get(root)
+                    root.javaClass.getMethod("getSurfaceControl").invoke(root)
                 } catch (_: Exception) {
-                    null
+                    try {
+                        val field = root.javaClass.getDeclaredField("mSurfaceControl")
+                        field.isAccessible = true
+                        field.get(root)
+                    } catch (_: Exception) {
+                        null
+                    }
                 }
             } ?: return false
 

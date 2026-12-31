@@ -261,6 +261,7 @@ Comprobados contra SDK 36 / docs oficiales — buscar antes de "recordar" una AP
 | Asumir `getMediaProjection` no nulo | Devuelve `@Nullable` → comprobar |
 | `AudioRecord.Builder.build()` sin más | Lint `MissingPermission`: comprobar `RECORD_AUDIO` antes (servicio lo degrada a warning) |
 | `encoder.start()` y luego `createInputSurface()` | Falla en dispositivo: *"setInputSurface() is valid only at Configured state"*. Orden correcto: `configure()` → `createInputSurface()` → `start()` (detectado en prueba real con 60 FPS/H.265/nativa) |
+| Llamar al skip-capture justo tras `windowManager.addView()` | La ventana aún no tiene layout ni `SurfaceControl`: `getSurfaceControl()` es nulo/inválido y el probe devolvía `false` (cápsula oculta al grabar). Aplicarlo en el primer `onPreDraw` (o callback de layout), antes de dibujar el primer frame |
 | Tratar `onCapturedContentResize` como aviso de rotación | 1) Se dispara **al comenzar**: detenía la grabación a los ~0,35 s (MP4 real: 7 muestras). 2) Al poner YouTube a pantalla completa o en videollamada cambia el tamaño: detenerla cortaba la grabación del usuario. **Ignorar el callback por completo**: Android hace letterbox del contenido en el lienzo fijo y se sigue grabando en el mismo MP4 |
 | Descartar HEVC porque `isFormatSupported=false` | En MediaTek (Redmi Note 14) ese chequeo rechaza formatos Surface que el encoder sí configura: HEVC se descartaba sin probarse. Negociar codec/FPS probando `configure()` real por candidatos y degradar solo ante fallo real |
 
@@ -309,10 +310,11 @@ esto no se puede verificar aquí):
       - En reposo: círculo rojo anillado / carpeta / tuerca hexagonal / ✕.
       - Grabando: círculo blanco con cuadrado rojo (parar) + cronómetro `mm:ss`
         (excluye pausas); al parar vuelve sola al estado reposo (mismo servicio).
-      - Se intenta excluir de la captura con la API oculta `SurfaceControl.Transaction.setSkipCapture`
-        (API 33+, vía reflexión + `HiddenApiBypass.addHiddenApiExemptions("L")`, que funciona
-        también en builds no-debug y Android 16). Si el sistema la bloquea, la cápsula se oculta
-        durante la grabación para no salir nunca en el video (fallback garantizado).
+      - Se excluye de la captura con la API oculta `SurfaceControl.Transaction.setSkipScreenshot`
+        (el flag `SKIP_SCREENSHOT` también excluye de grabación/mirroring; `setSkipCapture` ya no
+        existe en AOSP reciente), invocada vía `HiddenApiBypass` **en el primer `onPreDraw`** de la
+        ventana (tras layout; antes el `SurfaceControl` no era válido). Si el sistema la bloquea,
+        la cápsula se oculta durante la grabación para no salir nunca en el video.
       - Arrastrable con límites. Al abrir la cápsula (tile/ajuste) `ConsentActivity` pide una vez
         audio si toca + consentimiento de captura y la sesión (`ProjectionSession`) se mantiene
         viva con el servicio en tipo `mediaProjection` mientras la cápsula siga abierta; el
