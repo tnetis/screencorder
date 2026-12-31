@@ -95,7 +95,10 @@ class ScreenRecorderEngine(
         try {
             val pending = recordings.createPendingRecording()
             pendingRecording = pending
-            muxer = MediaMuxer(pending.fileDescriptor, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = MediaMuxer(
+                pending.fileDescriptor.fileDescriptor,
+                MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
+            )
 
             val videoEncoder = createVideoEncoder(effective)
             encoder = videoEncoder
@@ -111,11 +114,7 @@ class ScreenRecorderEngine(
                     mainHandler.post { Thread { stop() }.start() }
                 }
 
-                override fun onCapturedContentResize(
-                    mediaProjection: MediaProjection,
-                    width: Int,
-                    height: Int,
-                ) {
+                override fun onCapturedContentResize(width: Int, height: Int) {
                     // Rotation / single-app window resize: finish cleanly.
                     mainHandler.post { Thread { stop() }.start() }
                 }
@@ -419,7 +418,7 @@ class ScreenRecorderEngine(
         }
         if (trackId < 0) return // Late audio after video-only start: drop it.
         try {
-            m.writeSample(trackId, ByteBuffer.wrap(bytes), info)
+            m.writeSampleData(trackId, ByteBuffer.wrap(bytes), info)
             samplesWritten++
         } catch (_: Exception) {
             pendingSamples.add(PendingSample(kind, bytes, info))
@@ -450,7 +449,7 @@ class ScreenRecorderEngine(
             val trackId = if (sample.kind == TrackKind.VIDEO) videoTrackId else audioTrackId
             if (trackId < 0) continue
             try {
-                m.writeSample(trackId, ByteBuffer.wrap(sample.bytes), sample.info)
+                m.writeSampleData(trackId, ByteBuffer.wrap(sample.bytes), sample.info)
                 samplesWritten++
                 iterator.remove()
             } catch (_: Exception) {

@@ -89,10 +89,14 @@ class RecordingService : Service() {
         )
 
         val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val mediaProjection: MediaProjection = try {
+        val mediaProjection: MediaProjection? = try {
             manager.getMediaProjection(resultCode, resultData)
         } catch (e: Exception) {
             finishWithError("No se pudo iniciar la captura: ${e.message}")
+            return
+        }
+        if (mediaProjection == null) {
+            finishWithError("No se pudo iniciar la captura: token no válido")
             return
         }
 
