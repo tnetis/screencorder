@@ -19,6 +19,7 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -417,10 +418,10 @@ class RecordingService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setPadding(px(4), px(4), px(4), px(4))
+            setPadding(px(5), px(5), px(5), px(5))
             background = GradientDrawable().apply {
-                cornerRadius = px(23).toFloat()
-                setColor(0xCC000000.toInt())
+                cornerRadius = px(28).toFloat()
+                setColor(0xE65F6368.toInt())
             }
         }
 
@@ -430,13 +431,10 @@ class RecordingService : Service() {
                 contentDescription = description
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
                 setPadding(px(8), px(8), px(8), px(8))
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(0x33FFFFFF)
-                }
+                background = null
                 layoutParams = LinearLayout.LayoutParams(px(40), px(40)).apply {
-                    marginStart = px(2)
-                    marginEnd = px(2)
+                    marginStart = px(3)
+                    marginEnd = px(3)
                 }
                 isClickable = true
                 isFocusable = true
@@ -447,10 +445,14 @@ class RecordingService : Service() {
         val recordButton = pillButton(R.drawable.ic_floating_record, "Grabar") {
             onCapsuleRecordTap()
         }
-        recordButton.background = null
+        recordButton.scaleType = ImageView.ScaleType.FIT_CENTER
+        recordButton.setPadding(0, 0, 0, 0)
         recordButton.layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply {
-            marginStart = px(2)
-            marginEnd = px(2)
+            marginStart = px(3)
+            marginEnd = px(3)
+        }
+        val folderButton = pillButton(R.drawable.ic_floating_folder, "Grabaciones") {
+            openRecordingsFolder()
         }
         val settingsButton = pillButton(R.drawable.ic_floating_settings, "Ajustes") {
             startActivity(
@@ -465,6 +467,7 @@ class RecordingService : Service() {
             stopSelf()
         }
         root.addView(recordButton)
+        root.addView(folderButton)
         root.addView(settingsButton)
         root.addView(closeButton)
         root.setOnTouchListener(overlayDragListener)
@@ -624,6 +627,18 @@ class RecordingService : Service() {
             (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(view)
         } catch (_: Exception) {
             // Already removed.
+        }
+    }
+
+    private fun openRecordingsFolder() {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            showToast("Sin app de galería disponible")
         }
     }
 

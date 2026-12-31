@@ -288,8 +288,9 @@ esto no se puede verificar aquí):
 - [ ] Fase 5 — firma de releases (§11) y primer tag `v0.2.0`/`v1.0.0`.
 - [x] Opcional: Quick Settings Tile (`TileService`) para grabar sin abrir la app
       (reutiliza el mismo flujo de permisos; el token lo pide la Activity).
-- [x] Opcional: control flotante durante la grabación (pastilla inferior estilo
-      HyperOS: detener/pausar/carpeta/ajustes/cerrar; requiere `SYSTEM_ALERT_WINDOW`).
+- [x] Opcional: cápsula flotante previa a la grabación (estilo HyperOS: píldora gris
+      `#5F6368` con círculo rojo anillado / carpeta / tuerca hexagonal / ✕; requiere
+      `SYSTEM_ALERT_WINDOW`; se oculta al grabar y es arrastrable con límites).
 - [ ] Migrar los textos de UI aún "hardcoded" en español a `strings.xml`.
 
 ## 13. Mantenimiento recurrente
