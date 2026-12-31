@@ -25,10 +25,11 @@ localmente en el dispositivo.
   amplios de almacenamiento; la entrada permanece oculta hasta que el archivo
   está completo) y notificación persistente con **Pausar/Reanudar** y **Detener**.
 - **Acceso rápido** en el panel de ajustes rápidos (tile «Grabar pantalla») que abre la
-  **cápsula flotante** para empezar a grabar sin cambiar de app; la cápsula se oculta en
-  cuanto empieza la grabación para no salir en el video (es arrastrable por toda la pantalla
-  con límites en los bordes, manteniendo el dedo y deslizando) y el botón de ajustes abre esta pantalla
-  (requiere el permiso de superposición, opcional).
+  **cápsula flotante** (pequeña y arrastrable por toda la pantalla, con límites en los bordes).
+  El círculo rojo lanza una cuenta atrás de 3 s y empieza a grabar sin abrir la app; a partir
+  de la primera vez reutiliza la sesión de captura viva, así que no vuelve a pedir el diálogo
+  del sistema (la primera vez Android lo exige). La cápsula se oculta en cuanto empieza la
+  grabación para no salir en el video; la tuerca abre esta pantalla y la ✕ libera la sesión.
 - **Pausa/reanudar** sin cortar el archivo: la imagen se congela en la pausa
   y el audio mantiene la sincronía al reanudar.
 - **Lista de grabaciones** locales con duración y tamaño, para reproducirlas,

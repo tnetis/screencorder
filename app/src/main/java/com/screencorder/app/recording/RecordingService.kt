@@ -4,11 +4,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.Manifest
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -25,15 +27,20 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.screencorder.app.MainActivity
 import com.screencorder.app.R
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
+import com.screencorder.app.data.SettingsRepository
 import com.screencorder.app.data.VideoCodec
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /**
  * Foreground service that owns the recording engine.
@@ -55,6 +62,8 @@ class RecordingService : Service() {
         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
     private var overlayView: View? = null
     private var overlayParams: WindowManager.LayoutParams? = null
+    private var countdownView: View? = null
+    private var countdownHandler: android.os.Handler? = null
     private var dragStartRawX = 0f
     private var dragStartRawY = 0f
     private var dragStartX = 0
@@ -139,6 +148,8 @@ class RecordingService : Service() {
                 return START_STICKY
             }
             ACTION_HIDE_CAPSULE -> {
+                ProjectionSession.release()
+                hideFloatingControls()
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -155,6 +166,7 @@ class RecordingService : Service() {
         isRecording = false
         isPaused = false
         unregisterScreenOffReceiver()
+        cancelCountdown()
         hideFloatingControls()
         RecorderTileService.refresh(this)
         try {
@@ -168,13 +180,6 @@ class RecordingService : Service() {
 
     private fun startRecording(intent: Intent?) {
         val settings = settingsFromIntent(intent)
-        val metricsForSummary = resources.displayMetrics
-        val resolvedForSummary = EncoderCapabilities.resolve(
-            settings,
-            metricsForSummary.widthPixels,
-            metricsForSummary.heightPixels,
-        )
-        activeSummary = settings.summaryLine(resolvedForSummary.width, resolvedForSummary.height)
         @Suppress("DEPRECATION")
         val resultData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, RESULT_CANCELED_FALLBACK)
@@ -183,7 +188,33 @@ class RecordingService : Service() {
             stopSelf()
             return
         }
+        beginRecording(
+            settings = settings,
+            resultCode = resultCode,
+            resultData = resultData,
+            existingProjection = null,
+        )
+    }
 
+    /**
+     * Starts the engine either with a projection just obtained from the
+     * system consent token ([existingProjection] == null) or with the
+     * session kept alive between recordings by [ProjectionSession]
+     * (instant start from the capsule after the 3s countdown).
+     */
+    private fun beginRecording(
+        settings: RecordingSettings,
+        resultCode: Int,
+        resultData: Intent?,
+        existingProjection: MediaProjection?,
+    ) {
+        val metricsForSummary = resources.displayMetrics
+        val resolvedForSummary = EncoderCapabilities.resolve(
+            settings,
+            metricsForSummary.widthPixels,
+            metricsForSummary.heightPixels,
+        )
+        activeSummary = settings.summaryLine(resolvedForSummary.width, resolvedForSummary.height)
         createNotificationChannel()
 
         // Must run before getMediaProjection() on Android 14+.
@@ -201,12 +232,20 @@ class RecordingService : Service() {
             foregroundType,
         )
 
-        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val mediaProjection: MediaProjection? = try {
-            manager.getMediaProjection(resultCode, resultData)
-        } catch (e: Exception) {
-            finishWithError("No se pudo iniciar la captura: ${e.message}")
-            return
+        val mediaProjection: MediaProjection? = if (existingProjection != null) {
+            existingProjection
+        } else {
+            val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val obtained: MediaProjection? = try {
+                manager.getMediaProjection(resultCode, resultData ?: return)
+            } catch (e: Exception) {
+                finishWithError("No se pudo iniciar la captura: ${e.message}")
+                return
+            }
+            if (obtained != null) {
+                ProjectionSession.set(obtained)
+            }
+            obtained
         }
         if (mediaProjection == null) {
             finishWithError("No se pudo iniciar la captura: token no válido")
@@ -378,9 +417,9 @@ class RecordingService : Service() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
-            setPadding(px(6), px(6), px(6), px(6))
+            setPadding(px(4), px(4), px(4), px(4))
             background = GradientDrawable().apply {
-                cornerRadius = px(28).toFloat()
+                cornerRadius = px(23).toFloat()
                 setColor(0xCC000000.toInt())
             }
         }
@@ -390,14 +429,14 @@ class RecordingService : Service() {
                 setImageResource(drawableRes)
                 contentDescription = description
                 scaleType = ImageView.ScaleType.CENTER_INSIDE
-                setPadding(px(10), px(10), px(10), px(10))
+                setPadding(px(8), px(8), px(8), px(8))
                 background = GradientDrawable().apply {
                     shape = GradientDrawable.OVAL
                     setColor(0x33FFFFFF)
                 }
-                layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
-                    marginStart = px(3)
-                    marginEnd = px(3)
+                layoutParams = LinearLayout.LayoutParams(px(40), px(40)).apply {
+                    marginStart = px(2)
+                    marginEnd = px(2)
                 }
                 isClickable = true
                 isFocusable = true
@@ -406,12 +445,12 @@ class RecordingService : Service() {
             }
 
         val recordButton = pillButton(R.drawable.ic_floating_record, "Grabar") {
-            launchConsentFromCapsule()
+            onCapsuleRecordTap()
         }
         recordButton.background = null
-        recordButton.layoutParams = LinearLayout.LayoutParams(px(56), px(56)).apply {
-            marginStart = px(3)
-            marginEnd = px(3)
+        recordButton.layoutParams = LinearLayout.LayoutParams(px(46), px(46)).apply {
+            marginStart = px(2)
+            marginEnd = px(2)
         }
         val settingsButton = pillButton(R.drawable.ic_floating_settings, "Ajustes") {
             startActivity(
@@ -421,6 +460,7 @@ class RecordingService : Service() {
             )
         }
         val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar control") {
+            ProjectionSession.release()
             hideFloatingControls()
             stopSelf()
         }
@@ -458,8 +498,137 @@ class RecordingService : Service() {
         }
     }
 
+    /**
+     * Red circle tapped on the capsule: load saved settings off the main
+     * thread. If the chosen configuration needs the microphone and that
+     * runtime permission is still missing, the (transparent) ConsentActivity
+     * has to ask for it; otherwise start the 3-2-1 countdown right away.
+     */
+    private fun onCapsuleRecordTap() {
+        Thread {
+            val settings = try {
+                runBlocking { SettingsRepository(this@RecordingService).settings.first() }
+            } catch (_: Exception) {
+                RecordingSettings.DEFAULT
+            }
+            val needsAudioPermission = settings.usesAudio &&
+                ContextCompat.checkSelfPermission(
+                    this@RecordingService,
+                    Manifest.permission.RECORD_AUDIO,
+                ) != PackageManager.PERMISSION_GRANTED
+            android.os.Handler(Looper.getMainLooper()).post {
+                if (needsAudioPermission) {
+                    launchConsentActivity()
+                } else {
+                    startCountdownAndRecord(settings)
+                }
+            }
+        }.apply { isDaemon = true }.start()
+    }
+
+    /** Hides the capsule, shows a centered 3-2-1 overlay, then records. */
+    private fun startCountdownAndRecord(settings: RecordingSettings) {
+        hideFloatingControlsNow()
+        showCountdownOverlay {
+            val cached = ProjectionSession.current
+            if (cached != null) {
+                // Reuse the projection session already granted: no system
+                // dialog, no app screen, recording starts right here.
+                beginRecording(
+                    settings = settings,
+                    resultCode = RESULT_OK_FALLBACK,
+                    resultData = null,
+                    existingProjection = cached,
+                )
+            } else {
+                // First time (or the session was stopped): Android requires
+                // the system consent dialog; ConsentActivity only shows that.
+                launchConsentActivity()
+            }
+        }
+    }
+
+    private fun showCountdownOverlay(onFinished: () -> Unit) {
+        if (!Settings.canDrawOverlays(this)) {
+            onFinished()
+            return
+        }
+        val wm = getSystemService(WINDOW_SERVICE) as? WindowManager
+        if (wm == null) {
+            onFinished()
+            return
+        }
+        val density = resources.displayMetrics.density
+        fun px(value: Int): Int = (value * density).toInt()
+        val text = TextView(this).apply {
+            gravity = Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 34f
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(0xCC000000.toInt())
+            }
+        }
+        val size = px(84)
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = ((resources.displayMetrics.widthPixels - size) / 2).coerceAtLeast(0)
+            y = ((resources.displayMetrics.heightPixels - size) / 2).coerceAtLeast(0)
+        }
+        try {
+            wm.addView(text, params)
+        } catch (_: Exception) {
+            onFinished()
+            return
+        }
+        val handler = android.os.Handler(Looper.getMainLooper())
+        countdownHandler = handler
+        countdownView = text
+        var remaining = 3
+
+        fun tick() {
+            text.text = remaining.toString()
+            handler.postDelayed({
+                if (countdownView !== text) return@postDelayed // cancelled
+                if (remaining <= 1) {
+                    try {
+                        wm.removeViewImmediate(text)
+                    } catch (_: Exception) {
+                        // Already removed.
+                    }
+                    if (countdownView === text) countdownView = null
+                    countdownHandler = null
+                    onFinished()
+                } else {
+                    remaining--
+                    tick()
+                }
+            }, 1_000L)
+        }
+        tick()
+    }
+
+    private fun cancelCountdown() {
+        countdownHandler?.removeCallbacksAndMessages(null)
+        countdownHandler = null
+        val view = countdownView ?: return
+        countdownView = null
+        try {
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(view)
+        } catch (_: Exception) {
+            // Already removed.
+        }
+    }
+
     /** Opens the consent trampoline via PendingIntent (background-safe). */
-    private fun launchConsentFromCapsule() {
+    private fun launchConsentActivity() {
         val intent = Intent(this, ConsentActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -646,6 +815,7 @@ class RecordingService : Service() {
         private const val EXTRA_SHOW_FLOATING_CONTROLS = "show_floating_controls"
 
         private const val RESULT_CANCELED_FALLBACK = 0 // Activity.RESULT_CANCELED
+        private const val RESULT_OK_FALLBACK = -1 // Activity.RESULT_OK (unused when reusing session)
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_STOP = 1

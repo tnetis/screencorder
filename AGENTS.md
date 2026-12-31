@@ -85,6 +85,10 @@ app/src/main/java/com/screencorder/app/
 │   ├── ScreenRecorderEngine.kt      # VirtualDisplay + MediaCodec(video) + MediaMuxer único;
 │   │                                # cola de muestras hasta tener todos los tracks; pausa =
 │   │                                # soltar/recrear el VirtualDisplay sobre la misma Surface
+│   ├── ProjectionSession.kt         # Guarda el MediaProjection vivo entre grabaciones
+│   │                                # (el token es de un solo uso en Android 14+):
+│   │                                # la cápsula puede regrabar sin diálogo; se libera
+│   │                                # con la ✕ de la cápsula o si el sistema lo detiene
 │   ├── RecorderTileService.kt       # Tile de Ajustes rápidos («Grabar pantalla»):
 │   │                                # toca → ConsentActivity; grabando → Detener; pausa → Reanudar
 │   ├── ConsentActivity.kt           # Trampolín transparente del tile: carga ajustes,
@@ -92,8 +96,9 @@ app/src/main/java/com/screencorder/app/
 │   └── RecordingService.kt          # Foreground service: startForeground ANTES de
 │                                    # getMediaProjection; tipos dinámicos; notificación
 │                                    # Pausar/Reanudar/Detener con resumen; cápsula flotante
-│                                    # previa (arrastrable con límites de pantalla; se oculta
-│                                    # al grabar: no debe salir en el video)
+│                                    # previa (círculo rojo → cuenta atrás 3-2-1 → grabar sin
+│                                    # diálogo si la sesión sigue viva; arrastrable con límites;
+│                                    # se oculta antes de grabar: no sale en el video)
 └── ui/
     └── HomeScreen.kt                # Ajustes, controles Grabar/Pausar/Detener y lista
 ```

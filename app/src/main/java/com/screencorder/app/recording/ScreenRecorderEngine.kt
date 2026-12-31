@@ -583,7 +583,6 @@ class ScreenRecorderEngine(
     // ---------------------------------------------------------------- teardown
 
     private fun cleanupAfterFailedStart() {
-        // Suppress the onStop callback that mediaProjection.stop() will fire.
         stopped.set(true)
         releaseEverythingQuietly()
         pendingRecording?.let { pending ->
@@ -623,13 +622,9 @@ class ScreenRecorderEngine(
             // Already released.
         }
         muxer = null
-        try {
-            // Terminates the projection (and its callback) for good. Note:
-            // unregisterCallback() does not resolve against SDK 36's stubs.
-            mediaProjection.stop()
-        } catch (_: Exception) {
-            // Already stopped.
-        }
+        // Do NOT stop the projection here: it is kept alive so the floating
+        // capsule can start further recordings without the consent dialog.
+        // ProjectionSession.release() stops it when the user closes the capsule.
         projectionCallback = null
         try {
             pendingRecording?.fileDescriptor?.close()

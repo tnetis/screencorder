@@ -53,6 +53,7 @@ class ConsentActivity : ComponentActivity() {
             ContextCompat.startForegroundService(this, intent)
         } else {
             Toast.makeText(this, "Grabación cancelada: permiso denegado", Toast.LENGTH_LONG).show()
+            restoreCapsuleIfAvailable()
         }
         finish()
     }
@@ -68,7 +69,23 @@ class ConsentActivity : ComponentActivity() {
                 "Se necesita el permiso de audio para grabar con sonido",
                 Toast.LENGTH_LONG,
             ).show()
+            restoreCapsuleIfAvailable()
             finish()
+        }
+    }
+
+    /** Brings the idle capsule back if the consent flow was cancelled/failed. */
+    private fun restoreCapsuleIfAvailable() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, RecordingService::class.java).setAction(
+                    RecordingService.ACTION_SHOW_CAPSULE,
+                ),
+            )
+        } catch (_: Exception) {
+            // Service already gone: user can reopen the capsule from the tile.
         }
     }
 
