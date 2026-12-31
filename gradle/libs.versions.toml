@@ -6,7 +6,7 @@ lifecycleRuntimeKtx = "2.9.4"
 activityCompose = "1.11.0"
 composeBom = "2025.12.00"
 datastorePreferences = "1.1.7"
-hiddenApiBypass = "6.2"
+hiddenApiBypass = "6.1"
 junit = "4.13.2"
 
 [libraries]

@@ -60,7 +60,7 @@ Repositorio: **https://github.com/tnetis/screencorder** · Carpeta local:
 | Compose BOM | 2025.12.00 | UI 1.10.0 / Material3 1.4.0 vía BOM |
 | core-ktx / activity-compose / lifecycle | 1.17.0 / 1.11.0 / 2.9.4 | |
 | DataStore Preferences | 1.1.7 | Persistencia de ajustes, offline |
-| HiddenApiBypass | 6.2 | Permite invocar la API oculta `SurfaceControl.Transaction.setSkipCapture` para excluir la cápsula flotante del video (Java puro, offline; sin permisos de red; uso fuera de Play Store) |
+| HiddenApiBypass | 6.1 | Permite invocar la API oculta `SurfaceControl.Transaction.setSkipCapture` para excluir la cápsula flotante del video (Java puro, offline; sin permisos de red; uso fuera de Play Store). La 6.2 exige compileSdk 37 |
 | JDK en CI | 17 (Temurin) | `ubuntu-latest` + platform/build-tools 36 |
 
 Política de upgrades: una pieza por vez, consultar docs/`maven-metadata.xml`
