@@ -80,6 +80,9 @@ class ScreenRecorderEngine(
     private var effectiveConfig: EffectiveVideoConfig? = null
     private var displayDpi: Int = 0
 
+    @Volatile
+    private var resizeCallbackSeen: Boolean = false
+
     // All guarded by muxerLock.
     private var videoTrackId = -1
     private var audioTrackId = -1
@@ -125,7 +128,16 @@ class ScreenRecorderEngine(
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
-                    // Rotation / single-app window resize: finish cleanly.
+                    // Android invokes this immediately after capture begins
+                    // with the current size: that first call is NOT a
+                    // rotation/resize. Ignoring it is essential (see AGENTS.md §9).
+                    if (!resizeCallbackSeen) {
+                        resizeCallbackSeen = true
+                        return
+                    }
+                    val cfg = effectiveConfig
+                    if (cfg != null && width == cfg.width && height == cfg.height) return
+                    // Real rotation / single-app window resize: finish cleanly.
                     mainHandler.post { Thread { stop() }.start() }
                 }
             }
@@ -175,6 +187,14 @@ class ScreenRecorderEngine(
             running = false
             cleanupAfterFailedStart()
             throw e
+        }
+        val requestedSanitized = requestedSettings.sanitized()
+        if (settings.codec != requestedSanitized.codec ||
+            settings.frameRate != requestedSanitized.frameRate
+        ) {
+            listener.onWarning(
+                "Ajustado al hardware: ${settings.codec.label} a ${settings.frameRate.fps} FPS",
+            )
         }
         listener.onStarted()
     }

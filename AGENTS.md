@@ -120,7 +120,9 @@ HomeScreen ──▶ MainActivity (permiso RECORD_AUDIO si toca → createScreen
   (`onStop`, resize) lo invocan desde un hilo nuevo, nunca bloqueando main.
 - Al **rotar** o cambiar tamaño (Android 15+ single-app): la grabación
   **termina limpiamente** (comportamiento decidido; recrear el encoder a mitad
-  exigiría otra pista y rompería el MP4).
+  exigiría otra pista y rompería el MP4). Ojo: `onCapturedContentResize` se
+  invoca **al comenzar** la captura con el tamaño actual — el primer callback
+  se ignora siempre (ver §9).
 
 ### Contrato Android 14–16 (checklist)
 
@@ -223,6 +225,7 @@ Comprobados contra SDK 36 / docs oficiales — buscar antes de "recordar" una AP
 | Asumir `getMediaProjection` no nulo | Devuelve `@Nullable` → comprobar |
 | `AudioRecord.Builder.build()` sin más | Lint `MissingPermission`: comprobar `RECORD_AUDIO` antes (servicio lo degrada a warning) |
 | `encoder.start()` y luego `createInputSurface()` | Falla en dispositivo: *"setInputSurface() is valid only at Configured state"*. Orden correcto: `configure()` → `createInputSurface()` → `start()` (detectado en prueba real con 60 FPS/H.265/nativa) |
+| Tratar todo `onCapturedContentResize` como rotación | Se dispara **al comenzar** la captura: la grabación se detenía a los ~0,35 s (MP4 real analizado: 7 muestras de video). Ignorar el primer callback; detener solo si el tamaño difiere del configurado |
 
 ## 10. Tests y validación
 
