@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Service
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -737,6 +738,7 @@ class RecordingService : Service() {
         }
     }
 
+    @SuppressLint("SoonBlockedPrivateApi") // guarded fallback, only used if view.parent fails
     private fun findViewRootImpl(view: View): Any? {
         val parent = view.parent
         if (parent != null && parent.javaClass.name.contains("ViewRootImpl")) return parent
