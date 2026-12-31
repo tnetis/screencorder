@@ -1,5 +1,6 @@
 package com.screencorder.app.recording
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -74,6 +75,9 @@ class RecorderTileService : TileService() {
         }
     }
 
+    // The Intent overload is required below API 34 (PendingIntent version
+    // does not exist there), hence the targeted lint suppression.
+    @SuppressLint("StartActivityAndCollapseDeprecated")
     private fun launchConsent() {
         val intent = Intent(this, ConsentActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
