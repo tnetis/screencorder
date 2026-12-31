@@ -463,6 +463,8 @@ class ScreenRecorderEngine(
     // ---------------------------------------------------------------- teardown
 
     private fun cleanupAfterFailedStart() {
+        // Suppress the onStop callback that mediaProjection.stop() will fire.
+        stopped.set(true)
         releaseEverythingQuietly()
         pendingRecording?.let { pending ->
             recordings.deleteRecording(pending.uri)
@@ -502,9 +504,11 @@ class ScreenRecorderEngine(
         }
         muxer = null
         try {
-            projectionCallback?.let { mediaProjection.unregisterCallback(it) }
+            // Terminates the projection (and its callback) for good. Note:
+            // unregisterCallback() does not resolve against SDK 36's stubs.
+            mediaProjection.stop()
         } catch (_: Exception) {
-            // Already unregistered.
+            // Already stopped.
         }
         projectionCallback = null
         try {
