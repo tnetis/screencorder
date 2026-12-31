@@ -111,10 +111,11 @@ class ScreenRecorderEngine(
 
             val videoEncoder = createVideoEncoder(effective)
             encoder = videoEncoder
-            videoEncoder.start()
-
+            // createInputSurface() is only valid in the Configured state:
+            // it MUST be called after configure() and before start().
             val surface = videoEncoder.createInputSurface()
             inputSurface = surface
+            videoEncoder.start()
 
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {

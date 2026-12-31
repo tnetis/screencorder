@@ -222,6 +222,7 @@ Comprobados contra SDK 36 / docs oficiales — buscar antes de "recordar" una AP
 | `onCapturedContentResize(mp, w, h)` override | Firma real: `onCapturedContentResize(int w, int h)` (API 34+) |
 | Asumir `getMediaProjection` no nulo | Devuelve `@Nullable` → comprobar |
 | `AudioRecord.Builder.build()` sin más | Lint `MissingPermission`: comprobar `RECORD_AUDIO` antes (servicio lo degrada a warning) |
+| `encoder.start()` y luego `createInputSurface()` | Falla en dispositivo: *"setInputSurface() is valid only at Configured state"*. Orden correcto: `configure()` → `createInputSurface()` → `start()` (detectado en prueba real con 60 FPS/H.265/nativa) |
 
 ## 10. Tests y validación
 
