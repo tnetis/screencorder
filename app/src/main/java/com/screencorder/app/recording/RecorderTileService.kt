@@ -42,7 +42,8 @@ class RecorderTileService : TileService() {
         when {
             RecordingService.isPaused -> sendServiceAction(RecordingService.ACTION_RESUME)
             RecordingService.isRecording -> sendServiceAction(RecordingService.ACTION_STOP)
-            else -> launchConsent()
+            !RecordingService.isCapsuleActive -> launchConsent()
+            else -> Unit // Capsule already open: nothing to do.
         }
         updateTile()
     }

@@ -154,12 +154,19 @@ class RecordingService : Service() {
             }
             ACTION_SHOW_CAPSULE -> {
                 if (engine == null) {
-                    showCapsuleService()
+                    showCapsuleService(intent)
+                }
+                return START_STICKY
+            }
+            ACTION_SHOW_CAPSULE_WITH_TOKEN -> {
+                if (engine == null) {
+                    showCapsuleService(intent)
                 }
                 return START_STICKY
             }
             ACTION_HIDE_CAPSULE -> {
                 capsuleActive = false
+                isCapsuleActive = false
                 ProjectionSession.release()
                 hideFloatingControls()
                 stopSelf()
@@ -181,6 +188,7 @@ class RecordingService : Service() {
         cancelCountdown()
         stopTimerUpdates()
         capsuleActive = false
+        isCapsuleActive = false
         hideFloatingControls()
         RecorderTileService.refresh(this)
         try {
@@ -411,31 +419,89 @@ class RecordingService : Service() {
      * the red circle opens the consent flow, which transitions this same
      * service into a recording (hiding the pill first, see startRecording).
      */
-    private fun showCapsuleService() {
+    private fun showCapsuleService(intent: Intent? = null) {
         createNotificationChannel()
-        // Idle capsule has no projection token yet: the mediaProjection FGS
-        // type would be rejected on Android 14+. specialUse is the type for
-        // legitimate background work with no other category (declared in the
-        // manifest with its subtype property). Pre-34 has no type checks.
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        @Suppress("DEPRECATION")
+        val tokenData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        val tokenCode = intent?.getIntExtra(EXTRA_RESULT_CODE, RESULT_CANCELED_FALLBACK)
+            ?: RESULT_CANCELED_FALLBACK
+        if (tokenData != null) {
+            // Consent just granted while opening the capsule: keep the
+            // foreground service typed as mediaProjection so the session
+            // stays valid for instant recordings from the red circle.
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildIdleNotification(),
+                        activeForegroundType,
+                    )
+                } else {
+                    @Suppress("DEPRECATION")
+                    startForeground(NOTIFICATION_ID, buildIdleNotification())
+                }
+            } catch (e: Exception) {
+                showToast("No se pudo abrir el control flotante: ${e.message}")
+                return
+            }
+            try {
+                val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                val projection = manager.getMediaProjection(tokenCode, tokenData)
+                if (projection != null) {
+                    ProjectionSession.set(projection)
+                }
+            } catch (_: Exception) {
+                // Session not stored: the red circle will ask for consent again.
+            }
+        } else {
+            startIdleForeground()
+        }
+        startedAtMs = System.currentTimeMillis()
+        showFloatingControlsNow()
+        RecorderTileService.refresh(this)
+    }
+
+    /**
+     * Foreground state for the idle capsule: stays typed mediaProjection
+     * while a projection session is alive (keeps it valid for instant
+     * recording); otherwise uses specialUse (mediaProjection would be
+     * rejected without a consent token on Android 14+).
+     */
+    private fun startIdleForeground() {
+        createNotificationChannel()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            if (ProjectionSession.current != null) {
+                try {
+                    activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                    startForeground(
+                        NOTIFICATION_ID,
+                        buildIdleNotification(),
+                        activeForegroundType,
+                    )
+                    return
+                } catch (_: Exception) {
+                    // Projection no longer valid: fall through to specialUse.
+                }
+            }
+            try {
                 activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 startForeground(
                     NOTIFICATION_ID,
                     buildIdleNotification(),
                     activeForegroundType,
                 )
-            } else {
+            } catch (e: Exception) {
+                showToast("No se pudo abrir el control flotante: ${e.message}")
+            }
+        } else {
+            try {
                 @Suppress("DEPRECATION")
                 startForeground(NOTIFICATION_ID, buildIdleNotification())
+            } catch (e: Exception) {
+                showToast("No se pudo abrir el control flotante: ${e.message}")
             }
-        } catch (e: Exception) {
-            showToast("No se pudo abrir el control flotante: ${e.message}")
-            return
         }
-        startedAtMs = System.currentTimeMillis()
-        showFloatingControlsNow()
-        RecorderTileService.refresh(this)
     }
 
     private fun showFloatingControlsNow() {
@@ -493,6 +559,7 @@ class RecordingService : Service() {
         }
         val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar control") {
             capsuleActive = false
+            isCapsuleActive = false
             ProjectionSession.release()
             hideFloatingControls()
             stopSelf()
@@ -505,6 +572,7 @@ class RecordingService : Service() {
 
         if (addOverlayView(root)) {
             capsuleActive = true
+            isCapsuleActive = true
             // Probe once whether this ROM lets us exclude our own overlay
             // from MediaProjection (hidden SurfaceControl skip-capture API).
             // If it works, the capsule can stay visible while recording
@@ -734,22 +802,9 @@ class RecordingService : Service() {
         stopTimerUpdates()
         hideFloatingControlsNow()
         activeSummary = null
-        createNotificationChannel()
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                startForeground(
-                    NOTIFICATION_ID,
-                    buildIdleNotification(),
-                    activeForegroundType,
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                startForeground(NOTIFICATION_ID, buildIdleNotification())
-            }
-        } catch (_: Exception) {
-            // Restoring the idle notification is best-effort.
-        }
+        // Keeps the mediaProjection foreground type when the session is
+        // still alive, so the next red-circle tap records instantly.
+        startIdleForeground()
         showFloatingControlsNow()
         RecorderTileService.refresh(this)
     }
@@ -1073,6 +1128,7 @@ class RecordingService : Service() {
         const val ACTION_PAUSE = "com.screencorder.app.recording.PAUSE"
         const val ACTION_RESUME = "com.screencorder.app.recording.RESUME"
         const val ACTION_SHOW_CAPSULE = "com.screencorder.app.recording.SHOW_CAPSULE"
+        const val ACTION_SHOW_CAPSULE_WITH_TOKEN = "com.screencorder.app.recording.SHOW_CAPSULE_WITH_TOKEN"
         const val ACTION_HIDE_CAPSULE = "com.screencorder.app.recording.HIDE_CAPSULE"
 
         private const val EXTRA_RESULT_CODE = "result_code"
@@ -1099,9 +1155,18 @@ class RecordingService : Service() {
         @Volatile
         var isRecording: Boolean = false
 
+        /** Set while the idle/recording capsule is open (for the QS tile). */
+        @Volatile
+        var isCapsuleActive: Boolean = false
+
         /** Set while the current recording is paused. */
         @Volatile
         var isPaused: Boolean = false
+
+        fun putProjectionToken(intent: Intent, resultCode: Int, resultData: Intent) {
+            intent.putExtra(EXTRA_RESULT_CODE, resultCode)
+            intent.putExtra(EXTRA_RESULT_DATA, resultData)
+        }
 
         fun putRecordingRequest(
             intent: Intent,

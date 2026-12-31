@@ -297,8 +297,10 @@ esto no se puede verificar aquí):
         (API 33+, vía reflexión con `VMRuntime.setHiddenApiExemptions`; funciona en APK debug
         y ROMs permisivas). Si el sistema la bloquea, la cápsula se oculta durante la grabación
         para no salir nunca en el video (fallback garantizado).
-      - Arrastrable con límites; el círculo rojo lanza cuenta atrás 3-2-1 y reutiliza la
-        sesión de `MediaProjection` viva para regrabar sin diálogo del sistema.
+      - Arrastrable con límites. Al abrir la cápsula (tile/ajuste) `ConsentActivity` pide una vez
+        audio si toca + consentimiento de captura y la sesión (`ProjectionSession`) se mantiene
+        viva con el servicio en tipo `mediaProjection` mientras la cápsula siga abierta; el
+        círculo rojo solo hace la cuenta atrás 3-2-1 y graba. La ✕ libera la sesión.
 - [ ] Migrar los textos de UI aún "hardcoded" en español a `strings.xml`.
 
 ## 13. Mantenimiento recurrente

@@ -18,13 +18,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
- * Transparent trampoline launched by the Quick Settings tile.
+ * Transparent trampoline used for the two consent flows:
  *
- * A tile cannot show the MediaProjection consent dialog itself, so this
- * activity: (1) loads the saved settings, (2) requests RECORD_AUDIO first
- * when the saved configuration needs it, (3) shows the system capture
- * consent, and (4) starts [RecordingService] with the one-time token.
- * It finishes immediately afterwards and never enters the recents list.
+ * 1. Opening the floating capsule (QS tile / settings): obtains the
+ *    MediaProjection consent right away and hands the token to the idle
+ *    capsule service ([RecordingService.ACTION_SHOW_CAPSULE_WITH_TOKEN]).
+ *    The session then stays alive, so tapping the red circle on the capsule
+ *    only runs the 3s countdown and starts recording — no dialog, no app UI.
+ * 2. Starting a recording directly (audio permission missing, or the
+ *    projection session was lost): requests RECORD_AUDIO if needed and the
+ *    system capture consent, then starts [RecordingService] with the token.
  */
 class ConsentActivity : ComponentActivity() {
 
@@ -34,17 +37,31 @@ class ConsentActivity : ComponentActivity() {
     }
 
     private var pendingSettings: RecordingSettings? = null
+    private var capsuleMode = false
 
     companion object {
-        /** QS tile mode: only show the floating capsule, do not record yet. */
         const val EXTRA_CAPSULE_ONLY = "capsule_only"
     }
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
     ) { result ->
-        val settings = pendingSettings
         val data = result.data
+        if (capsuleMode) {
+            if (result.resultCode == RESULT_OK && data != null) {
+                val intent = Intent(this, RecordingService::class.java).setAction(
+                    RecordingService.ACTION_SHOW_CAPSULE_WITH_TOKEN,
+                )
+                RecordingService.putProjectionToken(intent, result.resultCode, data)
+                ContextCompat.startForegroundService(this, intent)
+            } else {
+                // Captured cancelled while opening the capsule: still show it.
+                restoreCapsuleIfAvailable()
+            }
+            finish()
+            return@registerForActivityResult
+        }
+        val settings = pendingSettings
         if (result.resultCode == RESULT_OK && data != null && settings != null) {
             val intent = Intent(this, RecordingService::class.java).setAction(
                 RecordingService.ACTION_START,
@@ -63,6 +80,10 @@ class ConsentActivity : ComponentActivity() {
     ) { granted ->
         if (granted) {
             launchProjectionConsent()
+        } else if (capsuleMode) {
+            // Capsule still opens; the red circle will ask again when needed.
+            restoreCapsuleIfAvailable()
+            finish()
         } else {
             Toast.makeText(
                 this,
@@ -74,24 +95,10 @@ class ConsentActivity : ComponentActivity() {
         }
     }
 
-    /** Brings the idle capsule back if the consent flow was cancelled/failed. */
-    private fun restoreCapsuleIfAvailable() {
-        if (!Settings.canDrawOverlays(this)) return
-        try {
-            ContextCompat.startForegroundService(
-                this,
-                Intent(this, RecordingService::class.java).setAction(
-                    RecordingService.ACTION_SHOW_CAPSULE,
-                ),
-            )
-        } catch (_: Exception) {
-            // Service already gone: user can reopen the capsule from the tile.
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent.getBooleanExtra(EXTRA_CAPSULE_ONLY, false)) {
+        capsuleMode = intent.getBooleanExtra(EXTRA_CAPSULE_ONLY, false)
+        if (capsuleMode) {
             if (!Settings.canDrawOverlays(this)) {
                 try {
                     startActivity(
@@ -103,15 +110,23 @@ class ConsentActivity : ComponentActivity() {
                 } catch (_: Exception) {
                     // No settings app available: nothing else we can do.
                 }
-            } else {
-                ContextCompat.startForegroundService(
-                    this,
-                    Intent(this, RecordingService::class.java).setAction(
-                        RecordingService.ACTION_SHOW_CAPSULE,
-                    ),
-                )
+                finish()
+                return
             }
-            finish()
+            lifecycleScope.launch {
+                val settings = settingsRepository.settings.first()
+                pendingSettings = settings
+                val needsAudioPermission = settings.usesAudio &&
+                    ContextCompat.checkSelfPermission(
+                        this@ConsentActivity,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) != PackageManager.PERMISSION_GRANTED
+                if (needsAudioPermission) {
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    launchProjectionConsent()
+                }
+            }
             return
         }
         lifecycleScope.launch {
@@ -127,6 +142,21 @@ class ConsentActivity : ComponentActivity() {
             } else {
                 launchProjectionConsent()
             }
+        }
+    }
+
+    /** Brings the idle capsule back if the consent flow was cancelled/failed. */
+    private fun restoreCapsuleIfAvailable() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            ContextCompat.startForegroundService(
+                this,
+                Intent(this, RecordingService::class.java).setAction(
+                    RecordingService.ACTION_SHOW_CAPSULE,
+                ),
+            )
+        } catch (_: Exception) {
+            // Service already gone: user can reopen the capsule from the tile.
         }
     }
 

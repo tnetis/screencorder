@@ -26,11 +26,11 @@ localmente en el dispositivo.
   está completo) y notificación persistente con **Pausar/Reanudar** y **Detener**.
 - **Acceso rápido** en el panel de ajustes rápidos (tile «Grabar pantalla») que abre la
   **cápsula flotante** (pequeña y arrastrable por toda la pantalla, con límites en los bordes).
-  El círculo rojo lanza una cuenta atrás de 3 s y empieza a grabar sin abrir la app; a partir
-  de la primera vez reutiliza la sesión de captura viva, así que no vuelve a pedir el diálogo
-  del sistema (la primera vez Android lo exige). Mientras graba, la cápsula muestra el botón de
-  parar y un cronómetro como la grabadora de HyperOS; si el móvil permite excluir la ventana de
-  la captura sigue visible sin salir en el video, y si no, se oculta para no aparecer en él.
+  Al abrir la cápsula se pide una vez el consentimiento de captura (Android lo exige a toda app
+  normal; la grabadora de Xiaomi lo evita por ser app de sistema) y la sesión se mantiene viva
+  mientras la cápsula siga abierta, de modo que el círculo rojo solo lanza la cuenta atrás de
+  3 s y empieza a grabar. Mientras graba, la cápsula muestra el botón de parar y un cronómetro
+  como la de HyperOS; si el móvil permite excluir la ventana de la captura sigue visible sin
   La tuerca abre esta pantalla y la ✕ libera la sesión.
 - **FPS reales:** el selector 30/60 FPS se aplica con `KEY_MAX_FPS_TO_ENCODER`, de modo que el
   encoder descarta los fotogramas sobrantes que entrega la pantalla (120 Hz en algunos móviles).
