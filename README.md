@@ -39,9 +39,10 @@ localmente en el dispositivo.
 - **Lista de grabaciones** locales con duración y tamaño, para reproducirlas,
   compartirlas o borrarlas sin salir de la app.
 
-Limitaciones conocidas: al rotar el dispositivo (o al cambiar el tamaño en la
-captura de una sola app de Android 15+) la grabación se detiene de forma
-limpia y el archivo queda guardado; basta con volver a grabar.
+- **Sigue grabando durante rotaciones, vídeo a pantalla completa o
+  videollamadas**: el tamaño de salida se fija al empezar y el contenido rotado
+  se adapta con barras negras (letterbox). Si una llamada corta el micrófono,
+  el video continúa.
 
 ## Requisitos
 

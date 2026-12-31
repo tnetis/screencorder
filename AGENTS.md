@@ -136,11 +136,14 @@ HomeScreen ──▶ MainActivity (permiso RECORD_AUDIO si toca → createScreen
   la entrada. Nunca dejar MP4 corruptos en galería.
 - `stop()` de engine idempotente (`AtomicBoolean`); los callbacks del sistema
   (`onStop`, resize) lo invocan desde un hilo nuevo, nunca bloqueando main.
-- Al **rotar** o cambiar tamaño (Android 15+ single-app): la grabación
-  **termina limpiamente** (comportamiento decidido; recrear el encoder a mitad
-  exigiría otra pista y rompería el MP4). Ojo: `onCapturedContentResize` se
-  invoca **al comenzar** la captura con el tamaño actual — el primer callback
-  se ignora siempre (ver §9).
+- Al **rotar** o cambiar el tamaño (vídeo a pantalla completa, videollamada,
+  captura de una sola app): **no se detiene la grabación**. El `VirtualDisplay`
+  y la superficie del encoder conservan el tamaño inicial y Android rellena con
+  barras negras (letterbox) el nuevo aspecto dentro de ese lienzo fijo. No
+  tocar `onCapturedContentResize` para volver a "detener al rotar": era la
+  causa de que se cortara la grabación al poner YouTube en horizontal.
+- Llamadas/videollamadas: si el sistema corta el micrófono, `AudioCaptureEncoder`
+  termina ordenadamente y el video sigue (solo se pierde el audio con aviso).
 
 ### Contrato Android 14–16 (checklist)
 
@@ -245,7 +248,7 @@ Comprobados contra SDK 36 / docs oficiales — buscar antes de "recordar" una AP
 | Asumir `getMediaProjection` no nulo | Devuelve `@Nullable` → comprobar |
 | `AudioRecord.Builder.build()` sin más | Lint `MissingPermission`: comprobar `RECORD_AUDIO` antes (servicio lo degrada a warning) |
 | `encoder.start()` y luego `createInputSurface()` | Falla en dispositivo: *"setInputSurface() is valid only at Configured state"*. Orden correcto: `configure()` → `createInputSurface()` → `start()` (detectado en prueba real con 60 FPS/H.265/nativa) |
-| Tratar todo `onCapturedContentResize` como rotación | Se dispara **al comenzar** la captura: la grabación se detenía a los ~0,35 s (MP4 real analizado: 7 muestras de video). Ignorar el primer callback; detener solo si el tamaño difiere del configurado |
+| Tratar `onCapturedContentResize` como aviso de rotación | 1) Se dispara **al comenzar**: detenía la grabación a los ~0,35 s (MP4 real: 7 muestras). 2) Al poner YouTube a pantalla completa o en videollamada cambia el tamaño: detenerla cortaba la grabación del usuario. **Ignorar el callback por completo**: Android hace letterbox del contenido en el lienzo fijo y se sigue grabando en el mismo MP4 |
 | Descartar HEVC porque `isFormatSupported=false` | En MediaTek (Redmi Note 14) ese chequeo rechaza formatos Surface que el encoder sí configura: HEVC se descartaba sin probarse. Negociar codec/FPS probando `configure()` real por candidatos y degradar solo ante fallo real |
 
 ## 10. Tests y validación

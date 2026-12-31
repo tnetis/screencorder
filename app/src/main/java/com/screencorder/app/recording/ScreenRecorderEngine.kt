@@ -30,9 +30,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  * [muxerLock]. Samples that arrive before all required track formats are
  * known are queued and flushed, in order, once the muxer starts.
  *
- * Note: the display size is fixed at start. Rotating the device (or the
- * Android 15+ single-app capture resize) finishes the recording gracefully
- * instead of corrupting the file; the user can simply start again.
+ * Note: the output size is fixed at start. Rotating the device, entering
+ * fullscreen video or resizing an app capture does NOT stop the recording:
+ * Android letterboxes the new content aspect ratio into the fixed-size
+ * surface (black bars) while the same MP4 keeps recording.
  */
 class ScreenRecorderEngine(
     context: Context,
@@ -82,9 +83,6 @@ class ScreenRecorderEngine(
     private var effectiveConfig: EffectiveVideoConfig? = null
     private var displayDpi: Int = 0
 
-    @Volatile
-    private var resizeCallbackSeen: Boolean = false
-
     // All guarded by muxerLock.
     private var videoTrackId = -1
     private var audioTrackId = -1
@@ -133,17 +131,12 @@ class ScreenRecorderEngine(
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
-                    // Android invokes this immediately after capture begins
-                    // with the current size: that first call is NOT a
-                    // rotation/resize. Ignoring it is essential (see AGENTS.md §9).
-                    if (!resizeCallbackSeen) {
-                        resizeCallbackSeen = true
-                        return
-                    }
-                    val cfg = effectiveConfig
-                    if (cfg != null && width == cfg.width && height == cfg.height) return
-                    // Real rotation / single-app window resize: finish cleanly.
-                    mainHandler.post { Thread { stop() }.start() }
+                    // Keep recording through rotation / fullscreen video /
+                    // calls. The VirtualDisplay and encoder surface stay at
+                    // their initial size and Android letterboxes the new
+                    // aspect ratio into them automatically; restarting or
+                    // stopping here would cut the recording (the first call
+                    // also happens right after capture begins, not a resize).
                 }
             }
             projectionCallback = callback
