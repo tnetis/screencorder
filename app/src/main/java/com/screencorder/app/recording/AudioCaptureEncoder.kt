@@ -39,6 +39,19 @@ class AudioCaptureEncoder(
     @Volatile
     private var running = false
 
+    /**
+     * While paused the capture loop keeps reading (and counting) frames but
+     * discards them instead of feeding the encoder. Presentation timestamps
+     * therefore keep advancing across the pause, matching the real-time gap
+     * the video track gets from the display timestamps, so A/V sync holds.
+     */
+    @Volatile
+    private var paused = false
+
+    fun setPaused(value: Boolean) {
+        paused = value
+    }
+
     private val started = AtomicBoolean(false)
     private val released = AtomicBoolean(false)
 
@@ -98,8 +111,24 @@ class AudioCaptureEncoder(
         val encoder = codec ?: return
         var totalFrames = 0L
         var eosQueued = false
+        val discardBuffer = ByteArray(4_096)
         try {
             while (running) {
+                if (paused) {
+                    val record = recorder
+                    if (record != null) {
+                        val read = try {
+                            record.read(discardBuffer, discardBuffer.size)
+                        } catch (_: Exception) {
+                            0
+                        }
+                        if (read > 0) {
+                            totalFrames += read / (outputChannels * 2)
+                        }
+                    }
+                    drainAvailable(encoder, timeoutUs = 0)
+                    continue
+                }
                 val inputIndex = encoder.dequeueInputBuffer(10_000)
                 if (inputIndex >= 0) {
                     val input = encoder.getInputBuffer(inputIndex)

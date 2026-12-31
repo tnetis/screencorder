@@ -43,6 +43,8 @@ class ScreenRecorderEngine(
         fun onFinished(uri: Uri)
         fun onError(message: String, cause: Throwable? = null)
         fun onWarning(message: String) {}
+        fun onPaused() {}
+        fun onResumed() {}
     }
 
     private enum class TrackKind { VIDEO, AUDIO }
@@ -62,6 +64,9 @@ class ScreenRecorderEngine(
     private var running = false
 
     @Volatile
+    private var paused = false
+
+    @Volatile
     private var requiredAudio = false
 
     private var encoder: MediaCodec? = null
@@ -72,6 +77,8 @@ class ScreenRecorderEngine(
     private var drainThread: Thread? = null
     private var pendingRecording: RecordingsRepository.PendingRecording? = null
     private var projectionCallback: MediaProjection.Callback? = null
+    private var effectiveConfig: EffectiveVideoConfig? = null
+    private var displayDpi: Int = 0
 
     // All guarded by muxerLock.
     private var videoTrackId = -1
@@ -91,6 +98,8 @@ class ScreenRecorderEngine(
             metrics.heightPixels,
         )
         val settings = effective.settings
+        effectiveConfig = effective
+        displayDpi = metrics.densityDpi
 
         try {
             val pending = recordings.createPendingRecording()
@@ -169,9 +178,47 @@ class ScreenRecorderEngine(
         listener.onStarted()
     }
 
+    fun pause() {
+        if (stopped.get() || !running || paused) return
+        paused = true
+        try {
+            virtualDisplay?.release()
+        } catch (_: Exception) {
+            // Already released.
+        }
+        virtualDisplay = null
+        audioEncoder?.setPaused(true)
+        listener.onPaused()
+    }
+
+    fun resume() {
+        if (stopped.get() || !running || !paused) return
+        val effective = effectiveConfig ?: return
+        val surface = inputSurface ?: return
+        try {
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                "ScreenRecorder",
+                effective.width,
+                effective.height,
+                displayDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                surface,
+                null,
+                mainHandler,
+            )
+        } catch (e: Exception) {
+            listener.onWarning("No se pudo reanudar: ${e.message ?: e.javaClass.simpleName}")
+            return
+        }
+        audioEncoder?.setPaused(false)
+        paused = false
+        listener.onResumed()
+    }
+
     fun stop() {
         if (!stopped.compareAndSet(false, true)) return
         running = false
+        paused = false
 
         try {
             virtualDisplay?.release()

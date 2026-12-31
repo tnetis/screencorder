@@ -5,5 +5,9 @@
     <string name="notification_recording_title">Grabando pantalla</string>
     <string name="notification_recording_text">Guardando en Movies/ScreenRecorder</string>
     <string name="notification_stop">Detener</string>
+    <string name="notification_pause">Pausar</string>
+    <string name="notification_resume">Reanudar</string>
+    <string name="notification_paused_title">Grabación en pausa</string>
+    <string name="notification_paused_text">Pulsa Reanudar para continuar</string>
     <string name="recording_saved_toast">Grabación guardada en Movies/ScreenRecorder</string>
 </resources>

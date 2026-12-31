@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -14,14 +15,17 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.screencorder.app.R
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
+import com.screencorder.app.data.RecordingItem
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
 import com.screencorder.app.data.VideoCodec
@@ -36,10 +40,18 @@ import java.util.Locale
 fun HomeScreen(
     settings: RecordingSettings,
     isRecording: Boolean,
+    isPaused: Boolean,
+    recordings: List<RecordingItem>,
     message: String?,
     onSettingsChange: (RecordingSettings) -> Unit,
     onRecord: () -> Unit,
+    onPause: () -> Unit,
+    onResume: () -> Unit,
     onStop: () -> Unit,
+    onPlay: (RecordingItem) -> Unit,
+    onShare: (RecordingItem) -> Unit,
+    onDelete: (RecordingItem) -> Unit,
+    onRefreshRecordings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -55,7 +67,11 @@ fun HomeScreen(
         )
         Spacer(modifier = Modifier.height(4.dp))
         Text(
-            text = if (isRecording) "Grabando…" else "Listo para grabar",
+            text = when {
+                isRecording && isPaused -> "Grabación en pausa"
+                isRecording -> "Grabando…"
+                else -> "Listo para grabar"
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = if (isRecording) {
                 MaterialTheme.colorScheme.primary
@@ -142,12 +158,22 @@ fun HomeScreen(
             Text("Grabar pantalla")
         }
         Spacer(modifier = Modifier.height(8.dp))
-        OutlinedButton(
-            onClick = onStop,
-            enabled = isRecording,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Text("Detener")
+        Row(modifier = Modifier.fillMaxWidth()) {
+            Button(
+                onClick = { if (isPaused) onResume() else onPause() },
+                enabled = isRecording,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text(if (isPaused) "Reanudar" else "Pausar")
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            OutlinedButton(
+                onClick = onStop,
+                enabled = isRecording,
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("Detener")
+            }
         }
 
         if (message != null) {
@@ -158,7 +184,62 @@ fun HomeScreen(
                 color = MaterialTheme.colorScheme.error,
             )
         }
+
+        Spacer(modifier = Modifier.height(24.dp))
+        SectionTitle("Mis grabaciones")
+        OutlinedButton(
+            onClick = onRefreshRecordings,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Actualizar lista")
+        }
+        if (recordings.isEmpty()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Todavía no hay grabaciones guardadas.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            recordings.forEach { item ->
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = item.displayName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = "${formatDuration(item.durationMs)} · ${formatSize(item.sizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    TextButton(onClick = { onPlay(item) }) { Text("Reproducir") }
+                    TextButton(onClick = { onShare(item) }) { Text("Compartir") }
+                    TextButton(onClick = { onDelete(item) }) { Text("Borrar") }
+                }
+            }
+        }
     }
+}
+
+private fun formatDuration(durationMs: Long): String {
+    val totalSeconds = (durationMs / 1_000).coerceAtLeast(0L)
+    val hours = totalSeconds / 3_600
+    val minutes = (totalSeconds % 3_600) / 60
+    val seconds = totalSeconds % 60
+    return if (hours > 0) {
+        String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
+}
+
+private fun formatSize(sizeBytes: Long): String {
+    if (sizeBytes <= 0L) return "—"
+    return String.format(Locale.US, "%.1f MB", sizeBytes / 1_000_000.0)
 }
 
 @Composable

@@ -4,9 +4,10 @@ Grabadora de pantalla **100 % sin internet**: sin permisos de red, sin analític
 sin cuentas y sin descargas en tiempo de ejecución. Todo se graba y se guarda
 localmente en el dispositivo.
 
-> Estado: **Fase 2** — motor de grabación funcional (`MediaProjection` +
-> `MediaCodec` + `MediaMuxer`), servicio en primer plano con notificación y
-> ajustes persistentes. Compilación solo mediante GitHub Actions.
+> Estado: **Fase 3** — grabación completa con pausa/reanudar, lista de
+> grabaciones locales (reproducir, compartir, borrar) y ajustes persistentes.
+> Compilación solo mediante GitHub Actions. Ver [AGENTS.md](AGENTS.md) para
+> desarrollar y mantener el proyecto.
 
 ## Funciones
 
@@ -22,12 +23,15 @@ localmente en el dispositivo.
   La pista de audio se codifica en AAC y se sincroniza en el mismo MP4.
 - Guardado local en `Movies/ScreenRecorder` con `MediaStore` (sin permisos
   amplios de almacenamiento; la entrada permanece oculta hasta que el archivo
-  está completo) y notificación persistente con botón **Detener**.
+  está completo) y notificación persistente con **Pausar/Reanudar** y **Detener**.
+- **Pausa/reanudar** sin cortar el archivo: la imagen se congela en la pausa
+  y el audio mantiene la sincronía al reanudar.
+- **Lista de grabaciones** locales con duración y tamaño, para reproducirlas,
+  compartirlas o borrarlas sin salir de la app.
 
-Limitaciones conocidas de esta fase: al rotar el dispositivo (o al cambiar el
-tamaño en la captura de una sola app de Android 15+) la grabación se detiene
-de forma limpia y el archivo queda guardado; basta con volver a grabar. La
-pausa/reanudación llega en una fase posterior.
+Limitaciones conocidas: al rotar el dispositivo (o al cambiar el tamaño en la
+captura de una sola app de Android 15+) la grabación se detiene de forma
+limpia y el archivo queda guardado; basta con volver a grabar.
 
 ## Requisitos
 

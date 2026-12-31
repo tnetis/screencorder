@@ -33,6 +33,7 @@ import com.screencorder.app.data.VideoCodec
 class RecordingService : Service() {
 
     private var engine: ScreenRecorderEngine? = null
+    private var startedAtMs: Long = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,6 +42,14 @@ class RecordingService : Service() {
             ACTION_STOP -> {
                 stopRecording()
                 return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                engine?.pause()
+                return START_STICKY
+            }
+            ACTION_RESUME -> {
+                engine?.resume()
+                return START_STICKY
             }
             ACTION_START, null -> {
                 if (engine != null) return START_STICKY
@@ -53,6 +62,7 @@ class RecordingService : Service() {
 
     override fun onDestroy() {
         isRecording = false
+        isPaused = false
         try {
             engine?.stop()
         } catch (_: Exception) {
@@ -82,9 +92,10 @@ class RecordingService : Service() {
         } else {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         }
+        startedAtMs = System.currentTimeMillis()
         startForeground(
             NOTIFICATION_ID,
-            buildNotification(System.currentTimeMillis()),
+            buildNotification(startedAtMs),
             foregroundType,
         )
 
@@ -111,6 +122,7 @@ class RecordingService : Service() {
 
                 override fun onFinished(uri: android.net.Uri) {
                     isRecording = false
+                    isPaused = false
                     engine = null
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
@@ -123,6 +135,16 @@ class RecordingService : Service() {
 
                 override fun onWarning(message: String) {
                     showToast(message)
+                }
+
+                override fun onPaused() {
+                    isPaused = true
+                    refreshNotification()
+                }
+
+                override fun onResumed() {
+                    isPaused = false
+                    refreshNotification()
                 }
             },
         )
@@ -146,6 +168,7 @@ class RecordingService : Service() {
 
     private fun finishWithError(message: String) {
         isRecording = false
+        isPaused = false
         engine = null
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -178,25 +201,62 @@ class RecordingService : Service() {
         manager.createNotificationChannel(channel)
     }
 
+    private fun refreshNotification() {
+        try {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            manager.notify(NOTIFICATION_ID, buildNotification(startedAtMs))
+        } catch (_: Exception) {
+            // Notification may have been dismissed; service keeps running.
+        }
+    }
+
     private fun buildNotification(startedAtMs: Long): Notification {
-        val stopIntent = Intent(this, RecordingService::class.java).setAction(ACTION_STOP)
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            REQUEST_STOP,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        fun actionIntent(action: String, requestCode: Int): PendingIntent {
+            val intent = Intent(this, RecordingService::class.java).setAction(action)
+            return PendingIntent.getService(
+                this,
+                requestCode,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        }
+        val stopPendingIntent = actionIntent(ACTION_STOP, REQUEST_STOP)
+        val pauseResumePendingIntent = actionIntent(
+            if (isPaused) ACTION_RESUME else ACTION_PAUSE,
+            REQUEST_PAUSE_RESUME,
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_record)
-            .setContentTitle(getString(R.string.notification_recording_title))
-            .setContentText(getString(R.string.notification_recording_text))
+            .setContentTitle(
+                getString(
+                    if (isPaused) {
+                        R.string.notification_paused_title
+                    } else {
+                        R.string.notification_recording_title
+                    },
+                ),
+            )
+            .setContentText(
+                getString(
+                    if (isPaused) {
+                        R.string.notification_paused_text
+                    } else {
+                        R.string.notification_recording_text
+                    },
+                ),
+            )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(true)
             .setWhen(startedAtMs)
-            .setUsesChronometer(true)
+            .setUsesChronometer(!isPaused)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(
+                0,
+                getString(if (isPaused) R.string.notification_resume else R.string.notification_pause),
+                pauseResumePendingIntent,
+            )
             .addAction(0, getString(R.string.notification_stop), stopPendingIntent)
             .build()
     }
@@ -204,6 +264,8 @@ class RecordingService : Service() {
     companion object {
         const val ACTION_START = "com.screencorder.app.recording.START"
         const val ACTION_STOP = "com.screencorder.app.recording.STOP"
+        const val ACTION_PAUSE = "com.screencorder.app.recording.PAUSE"
+        const val ACTION_RESUME = "com.screencorder.app.recording.RESUME"
 
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_RESULT_DATA = "result_data"
@@ -218,10 +280,15 @@ class RecordingService : Service() {
         private const val CHANNEL_ID = "recording"
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_STOP = 1
+        private const val REQUEST_PAUSE_RESUME = 2
 
         /** Set while a recording is alive; polled by the simple Phase-2 UI. */
         @Volatile
         var isRecording: Boolean = false
+
+        /** Set while the current recording is paused. */
+        @Volatile
+        var isPaused: Boolean = false
 
         fun putRecordingRequest(
             intent: Intent,
