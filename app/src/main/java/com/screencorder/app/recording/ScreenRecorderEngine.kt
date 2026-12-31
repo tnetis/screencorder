@@ -152,17 +152,11 @@ class ScreenRecorderEngine(
             requiredAudio = settings.usesAudio
             running = true
 
-            virtualDisplay = mediaProjection.createVirtualDisplay(
-                "ScreenRecorder",
-                effective.width,
-                effective.height,
-                metrics.densityDpi,
-                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                surface,
-                null,
-                mainHandler,
-            )
-
+            // Start audio BEFORE the VirtualDisplay: configuring the AAC
+            // encoder can take ~0.5-0.8s on some devices (MediaTek), and
+            // starting it after the display would lose that much sound at
+            // the head of the track (measured: audio 0.79s shorter than
+            // video, and shifted early by the same amount).
             if (settings.usesAudio) {
                 try {
                     val audio = AudioCaptureEncoder(
@@ -183,6 +177,17 @@ class ScreenRecorderEngine(
                     listener.onWarning("Audio no disponible: ${e.message ?: e.javaClass.simpleName}")
                 }
             }
+
+            virtualDisplay = mediaProjection.createVirtualDisplay(
+                "ScreenRecorder",
+                effective.width,
+                effective.height,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                surface,
+                null,
+                mainHandler,
+            )
 
             drainThread = Thread({ videoDrainLoop(videoEncoder) }, "video-encoder").apply {
                 isDaemon = true
