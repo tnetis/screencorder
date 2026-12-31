@@ -202,6 +202,7 @@ resincroniza vía *pack*. Pasos:
 
 - Kotlin, estilo oficial (`kotlin.code.style=official` ya está en `gradle.properties`).
 - **Tema oscuro forzado** (`darkColorScheme()` + `SystemBarStyle.dark`): la app se ve como la página de ajustes del sistema aunque el teléfono esté en modo claro. No cambiar a seguir el sistema sin pedirlo.
+- **Iconos (sistema propio, inspirado en Apple HIG «Icons»):** rejilla de 24 dp, trazo único de ~1,8–2 dp con extremos redondeados, mismo nivel de detalle y peso óptico en todos; metáforas familiares y directas (esquinas = resolución, velocímetro = calidad, `</>` = códec, altavoz = fuente de sonido, ondas = calidad de audio, fotograma = FPS, candado/PiP = opciones). Relleno solo en símbolos consolidados (grabar/detener/reproducir). Son vectoriales (`res/drawable/ic_param_*.xml`, `ic_floating_*.xml`). Junto a texto son decorativos (`contentDescription = null`); los controles que van **solo** con icono (pastilla flotante, flecha atrás) llevan descripción accesible. Nada de texto dentro de un icono salvo que sea esencial.
 - Commits convencionales en inglés: `feat:`, `fix:`, `chore:`… Un cambio = un commit.
 - Nombres de ajustes/strings de UI en español (interfaz en español); código en inglés.
 - Preferir funciones/frameworks ya presentes; dependencia nueva = justificación

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
@@ -36,11 +38,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.screencorder.app.R
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingItem
@@ -125,6 +129,13 @@ fun HomeScreen(
                         enabled = !isRecording,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_stat_record),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text("Grabar pantalla")
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -134,6 +145,19 @@ fun HomeScreen(
                             enabled = isRecording,
                             modifier = Modifier.weight(1f),
                         ) {
+                            Icon(
+                                painter = painterResource(
+                                    if (isPaused) {
+                                        R.drawable.ic_floating_play
+                                    } else {
+                                        R.drawable.ic_floating_pause
+                                    },
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(if (isPaused) "Reanudar" else "Pausar")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
@@ -142,6 +166,13 @@ fun HomeScreen(
                             enabled = isRecording,
                             modifier = Modifier.weight(1f),
                         ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_floating_stop),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text("Detener")
                         }
                     }
@@ -156,12 +187,14 @@ fun HomeScreen(
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
-        Text(
-            text = "←",
-            style = MaterialTheme.typography.headlineSmall,
+        Icon(
+            painter = painterResource(R.drawable.ic_arrow_back),
+            contentDescription = "Atrás",
+            tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .clickable { onBack() }
-                .padding(8.dp),
+                .padding(8.dp)
+                .size(24.dp),
         )
         Text(
             text = "Grabadora de pantalla",
@@ -197,6 +230,7 @@ fun HomeScreen(
         SectionHeader("Parámetros de grabación")
 
         SettingRow(
+            iconRes = R.drawable.ic_param_resolution,
             title = "Resolución",
             description = "Videos con mayor resolución se ven más nítidos",
             value = resolutionSize(settings.resolution),
@@ -206,6 +240,7 @@ fun HomeScreen(
             onSelect = { onSettingsChange(settings.copy(resolution = it)) },
         )
         SettingRow(
+            iconRes = R.drawable.ic_param_quality,
             title = "Calidad de video",
             description = "Mayor calidad significa archivos más pesados",
             value = "${settings.videoBitrateMbps} Mbps",
@@ -215,6 +250,7 @@ fun HomeScreen(
             onSelect = { onSettingsChange(settings.copy(videoBitrateMbps = it)) },
         )
         SettingRow(
+            iconRes = R.drawable.ic_param_codec,
             title = "Códec de video",
             description = "H.265 ocupa menos con igual calidad; H.264 es más compatible",
             value = settings.codec.label,
@@ -224,6 +260,7 @@ fun HomeScreen(
             onSelect = { onSettingsChange(settings.copy(codec = it)) },
         )
         SettingRow(
+            iconRes = R.drawable.ic_param_sound,
             title = "Fuente del sonido",
             description = "Sonidos del sistema o micrófono",
             value = settings.audioSource.label,
@@ -235,6 +272,7 @@ fun HomeScreen(
         )
         if (settings.usesAudio) {
             SettingRow(
+                iconRes = R.drawable.ic_param_audio_quality,
                 title = "Calidad de audio",
                 description = "Mayor calidad significa archivos más pesados",
                 value = "${settings.audioBitrateKbps} kbps",
@@ -253,6 +291,7 @@ fun HomeScreen(
             )
         }
         SettingRow(
+            iconRes = R.drawable.ic_param_framerate,
             title = "Tasa de fotogramas",
             description = "Una tasa de fotogramas más alta reduce el desenfoque del movimiento",
             value = "${settings.frameRate.fps} fps",
@@ -276,12 +315,14 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(12.dp))
         SectionHeader("Opciones de grabación")
         SwitchRow(
+            iconRes = R.drawable.ic_param_lock,
             title = "Bloquear la pantalla para finalizar",
             description = "Terminar la grabación y guardarla al bloquear la pantalla",
             checked = settings.stopOnScreenOff,
             onCheckedChange = { onSettingsChange(settings.copy(stopOnScreenOff = it)) },
         )
         SwitchRow(
+            iconRes = R.drawable.ic_param_floating,
             title = "Mostrar control flotante",
             description = "Cápsula para grabar sin abrir la app (se oculta al grabar para no salir en el video)",
             checked = settings.showFloatingControls,
@@ -402,6 +443,7 @@ private fun SectionTitle(text: String) {
 /** List row in the system-recorder style: title + description left, value + selector right. */
 @Composable
 private fun <T> SettingRow(
+    iconRes: Int,
     title: String,
     description: String,
     value: String,
@@ -420,6 +462,15 @@ private fun <T> SettingRow(
                 .clickable { expanded = true }
                 .padding(vertical = 12.dp),
         ) {
+            // Decorative glyph next to its text label (HIG: alternative
+            // labels only where the icon carries meaning on its own).
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -445,10 +496,11 @@ private fun <T> SettingRow(
                 },
             )
             Spacer(modifier = Modifier.width(4.dp))
-            Text(
-                text = "↕",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+                painter = painterResource(R.drawable.ic_unfold_more),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -460,7 +512,14 @@ private fun <T> SettingRow(
                         expanded = false
                     },
                     trailingIcon = if (option == selected) {
-                        { Text("✓") }
+                        {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_check),
+                                contentDescription = "Seleccionado",
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     } else {
                         null
                     },
@@ -472,6 +531,7 @@ private fun <T> SettingRow(
 
 @Composable
 private fun SwitchRow(
+    iconRes: Int,
     title: String,
     description: String,
     checked: Boolean,
@@ -484,6 +544,13 @@ private fun SwitchRow(
             .clickable { onCheckedChange(!checked) }
             .padding(vertical = 12.dp),
     ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
