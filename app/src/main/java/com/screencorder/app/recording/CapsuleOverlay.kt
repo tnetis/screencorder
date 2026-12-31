@@ -2,7 +2,7 @@ package com.screencorder.app.recording
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.GradientDrawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
 import android.os.Handler
 import android.os.Looper
