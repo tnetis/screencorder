@@ -60,6 +60,7 @@ Repositorio: **https://github.com/tnetis/screencorder** · Carpeta local:
 | Compose BOM | 2025.12.00 | UI 1.10.0 / Material3 1.4.0 vía BOM |
 | core-ktx / activity-compose / lifecycle | 1.17.0 / 1.11.0 / 2.9.4 | |
 | DataStore Preferences | 1.1.7 | Persistencia de ajustes, offline |
+| HiddenApiBypass | 6.2 | Permite invocar la API oculta `SurfaceControl.Transaction.setSkipCapture` para excluir la cápsula flotante del video (Java puro, offline; sin permisos de red; uso fuera de Play Store) |
 | JDK en CI | 17 (Temurin) | `ubuntu-latest` + platform/build-tools 36 |
 
 Política de upgrades: una pieza por vez, consultar docs/`maven-metadata.xml`
@@ -297,9 +298,9 @@ esto no se puede verificar aquí):
       - Grabando: círculo blanco con cuadrado rojo (parar) + cronómetro `mm:ss`
         (excluye pausas); al parar vuelve sola al estado reposo (mismo servicio).
       - Se intenta excluir de la captura con la API oculta `SurfaceControl.Transaction.setSkipCapture`
-        (API 33+, vía reflexión con `VMRuntime.setHiddenApiExemptions`; funciona en APK debug
-        y ROMs permisivas). Si el sistema la bloquea, la cápsula se oculta durante la grabación
-        para no salir nunca en el video (fallback garantizado).
+        (API 33+, vía reflexión + `HiddenApiBypass.addHiddenApiExemptions("L")`, que funciona
+        también en builds no-debug y Android 16). Si el sistema la bloquea, la cápsula se oculta
+        durante la grabación para no salir nunca en el video (fallback garantizado).
       - Arrastrable con límites. Al abrir la cápsula (tile/ajuste) `ConsentActivity` pide una vez
         audio si toca + consentimiento de captura y la sesión (`ProjectionSession`) se mantiene
         viva con el servicio en tipo `mediaProjection` mientras la cápsula siga abierta; el

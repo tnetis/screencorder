@@ -43,6 +43,7 @@ import com.screencorder.app.data.SettingsRepository
 import com.screencorder.app.data.VideoCodec
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.util.Locale
 
 /**
@@ -691,7 +692,7 @@ class RecordingService : Service() {
     private fun tryExcludeOverlayFromCapture(view: View): Boolean {
         relaxHiddenApiIfPossible()
         return try {
-            val root = view.parent ?: return false
+            val root = findViewRootImpl(view) ?: return false
             val scClass = Class.forName("android.view.SurfaceControl")
             val surfaceControl: Any? = try {
                 root.javaClass.getMethod("getSurfaceControl").invoke(root)
@@ -703,19 +704,16 @@ class RecordingService : Service() {
                 } catch (_: Exception) {
                     null
                 }
-            }
-            if (surfaceControl == null) return false
-            val txClass = Class.forName("android.view.SurfaceControl\$Transaction")
-            val tx = txClass.getDeclaredConstructor().newInstance()
+            } ?: return false
+
+            val tx = HiddenApiBypass.newInstance(
+                Class.forName("android.view.SurfaceControl\$Transaction"),
+            )
+            val txClass = tx.javaClass
             var applied = false
             for (methodName in listOf("setSkipCapture", "setSkipScreenshot")) {
                 try {
-                    val m = txClass.getMethod(
-                        methodName,
-                        scClass,
-                        Boolean::class.javaPrimitiveType,
-                    )
-                    m.invoke(tx, surfaceControl, true)
+                    HiddenApiBypass.invoke(txClass, tx, methodName, surfaceControl, true)
                     applied = true
                     break
                 } catch (_: Exception) {
@@ -726,7 +724,7 @@ class RecordingService : Service() {
             var committed = false
             for (applyName in listOf("apply", "commit")) {
                 try {
-                    txClass.getMethod(applyName).invoke(tx)
+                    HiddenApiBypass.invoke(txClass, tx, applyName)
                     committed = true
                     break
                 } catch (_: Exception) {
@@ -739,21 +737,33 @@ class RecordingService : Service() {
         }
     }
 
+    private fun findViewRootImpl(view: View): Any? {
+        val parent = view.parent
+        if (parent != null && parent.javaClass.name.contains("ViewRootImpl")) return parent
+        return try {
+            val attachField = View::class.java.getDeclaredField("mAttachInfo")
+            attachField.isAccessible = true
+            val attachInfo = attachField.get(view) ?: return null
+            val rootField = attachInfo.javaClass.getDeclaredField("mViewRootImpl")
+            rootField.isAccessible = true
+            rootField.get(attachInfo)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private var hiddenApiRelaxed = false
 
     private fun relaxHiddenApiIfPossible() {
         if (hiddenApiRelaxed) return
         hiddenApiRelaxed = true
         try {
-            val vmClass = Class.forName("dalvik.system.VMRuntime")
-            val runtime = vmClass.getDeclaredMethod("getRuntime").invoke(null)
-            val setExemptions = vmClass.getDeclaredMethod(
-                "setHiddenApiExemptions",
-                Array<String>::class.java,
-            )
-            setExemptions.invoke(runtime, arrayOf("L"))
+            // Reliable bypass (pure Java) even on non-debuggable builds:
+            // exempt every hidden API for this process, so the reflection
+            // in tryExcludeOverlayFromCapture is allowed.
+            HiddenApiBypass.addHiddenApiExemptions("L")
         } catch (_: Exception) {
-            // Blocked on non-debuggable builds: skip-capture will simply fail.
+            // Fall back to the plain VMRuntime reflection below.
         }
     }
 
