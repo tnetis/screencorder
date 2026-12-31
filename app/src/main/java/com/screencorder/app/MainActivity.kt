@@ -26,6 +26,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.screencorder.app.data.RecordingItem
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.RecordingsRepository
@@ -55,14 +57,14 @@ class MainActivity : ComponentActivity() {
         )
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
-                RecordingApp()
+                RecordingApp(lifecycle)
             }
         }
     }
 
     @Suppress("DEPRECATION") // createScreenCaptureIntent() with no config still works.
     @Composable
-    private fun RecordingApp() {
+    private fun RecordingApp(lifecycle: Lifecycle) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
 
@@ -84,7 +86,10 @@ class MainActivity : ComponentActivity() {
             try {
                 context.startActivity(intent)
             } catch (e: Exception) {
-                message = "No video player available: ${e.message}"
+                message = context.getString(
+                    R.string.error_no_video_player,
+                    e.message ?: e.javaClass.simpleName,
+                )
             }
         }
 
@@ -95,9 +100,14 @@ class MainActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             try {
-                context.startActivity(Intent.createChooser(intent, "Share recording"))
+                context.startActivity(
+                    Intent.createChooser(intent, context.getString(R.string.share_recording_chooser)),
+                )
             } catch (e: Exception) {
-                message = "Could not share: ${e.message}"
+                message = context.getString(
+                    R.string.error_share_failed,
+                    e.message ?: e.javaClass.simpleName,
+                )
             }
         }
 
@@ -113,7 +123,7 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.startForegroundService(context, intent)
                 message = null
             } else {
-                message = "Recording cancelled: permission denied"
+                message = context.getString(R.string.recording_cancelled_permission_denied)
             }
         }
 
@@ -123,7 +133,7 @@ class MainActivity : ComponentActivity() {
             if (granted) {
                 projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
             } else {
-                message = "Audio permission is required to record sound"
+                message = context.getString(R.string.audio_permission_required)
             }
         }
 
@@ -143,15 +153,18 @@ class MainActivity : ComponentActivity() {
             ) {
                 notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            var wasRecording = RecordingService.isRecording
-            while (true) {
-                isRecording = RecordingService.isRecording
-                isPaused = RecordingService.isPaused
-                if (wasRecording && !isRecording) {
-                    reloadRecordings()
+            // Poll only while the screen is resumed: no work in background.
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                var wasRecording = RecordingService.isRecording
+                while (true) {
+                    isRecording = RecordingService.isRecording
+                    isPaused = RecordingService.isPaused
+                    if (wasRecording && !isRecording) {
+                        reloadRecordings()
+                    }
+                    wasRecording = isRecording
+                    delay(500)
                 }
-                wasRecording = isRecording
-                delay(400)
             }
         }
 

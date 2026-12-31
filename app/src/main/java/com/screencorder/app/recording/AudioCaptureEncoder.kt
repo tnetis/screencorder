@@ -68,25 +68,46 @@ class AudioCaptureEncoder(
         recorder = audioRecord
         outputChannels = channels
 
-        val format = MediaFormat.createAudioFormat(
-            MediaFormat.MIMETYPE_AUDIO_AAC,
-            sampleRate,
-            channels,
-        ).apply {
-            setInteger(MediaFormat.KEY_BIT_RATE, bitrateKbps * 1_000)
-            setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-            setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8_192)
-        }
-        val encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        encoder.start()
-        codec = encoder
+        var encoder: MediaCodec? = null
+        try {
+            val format = MediaFormat.createAudioFormat(
+                MediaFormat.MIMETYPE_AUDIO_AAC,
+                sampleRate,
+                channels,
+            ).apply {
+                setInteger(MediaFormat.KEY_BIT_RATE, bitrateKbps * 1_000)
+                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8_192)
+            }
+            encoder = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
+            codec = encoder
 
-        running = true
-        audioRecord.startRecording()
-        thread = Thread({ captureLoop() }, "audio-capture").apply {
-            isDaemon = true
-            start()
+            running = true
+            audioRecord.startRecording()
+            thread = Thread({ captureLoop() }, "audio-capture").apply {
+                isDaemon = true
+                start()
+            }
+        } catch (e: Exception) {
+            // Release partially created resources: start() can fail here
+            // (e.g. RECORD_AUDIO revoked, codec busy) and the engine degrades
+            // to video-only.
+            running = false
+            try {
+                encoder?.release()
+            } catch (_: Exception) {
+                // Ignore.
+            }
+            codec = null
+            try {
+                audioRecord.release()
+            } catch (_: Exception) {
+                // Ignore.
+            }
+            recorder = null
+            throw e
         }
     }
 

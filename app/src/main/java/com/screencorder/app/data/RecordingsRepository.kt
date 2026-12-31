@@ -50,8 +50,14 @@ class RecordingsRepository(context: Context) {
             MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
             values,
         ) ?: throw IllegalStateException("Could not create MediaStore entry")
-        val pfd = appContext.contentResolver.openFileDescriptor(uri, "w")
-            ?: throw IllegalStateException("Could not open MediaStore file")
+        val pfd = try {
+            appContext.contentResolver.openFileDescriptor(uri, "w")
+        } catch (_: Exception) {
+            null
+        } ?: run {
+            deleteRecording(uri)
+            throw IllegalStateException("Could not open MediaStore file")
+        }
         return PendingRecording(uri, pfd)
     }
 
@@ -82,8 +88,8 @@ class RecordingsRepository(context: Context) {
             MediaStore.Video.Media.SIZE,
             MediaStore.Video.Media.DATE_ADDED,
         )
-        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} LIKE ?"
-        val selectionArgs = arrayOf("$RELATIVE_PATH%")
+        val selection = "${MediaStore.Video.Media.RELATIVE_PATH} IN (?, ?)"
+        val selectionArgs = arrayOf(RELATIVE_PATH, "$RELATIVE_PATH/")
         val sortOrder = "${MediaStore.Video.Media.DATE_ADDED} DESC"
 
         val items = mutableListOf<RecordingItem>()

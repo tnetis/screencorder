@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.screencorder.app.R
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.SettingsRepository
 import kotlinx.coroutines.flow.first
@@ -69,7 +70,11 @@ class ConsentActivity : ComponentActivity() {
             RecordingService.putRecordingRequest(intent, result.resultCode, data, settings)
             ContextCompat.startForegroundService(this, intent)
         } else {
-            Toast.makeText(this, "Recording cancelled: permission denied", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                getString(R.string.recording_cancelled_permission_denied),
+                Toast.LENGTH_LONG,
+            ).show()
             restoreCapsuleIfAvailable()
         }
         finish()
@@ -87,7 +92,7 @@ class ConsentActivity : ComponentActivity() {
         } else {
             Toast.makeText(
                 this,
-                "Audio permission is required to record sound",
+                getString(R.string.audio_permission_required),
                 Toast.LENGTH_LONG,
             ).show()
             restoreCapsuleIfAvailable()

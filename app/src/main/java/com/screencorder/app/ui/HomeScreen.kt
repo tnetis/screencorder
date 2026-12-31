@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -116,7 +117,7 @@ fun HomeScreen(
                     if (isRecording) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Changes apply to the next recording",
+                            text = stringResource(R.string.changes_next_recording),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -136,7 +137,7 @@ fun HomeScreen(
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Record screen")
+                        Text(stringResource(R.string.action_record_screen))
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -158,7 +159,11 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isPaused) "Resume" else "Pause")
+                            Text(
+                                stringResource(
+                                    if (isPaused) R.string.action_resume else R.string.action_pause,
+                                ),
+                            )
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
@@ -173,7 +178,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Stop")
+                            Text(stringResource(R.string.action_stop))
                         }
                     }
                 }
@@ -189,7 +194,7 @@ fun HomeScreen(
         ) {
         Icon(
             painter = painterResource(R.drawable.ic_arrow_back),
-            contentDescription = "Back",
+            contentDescription = stringResource(R.string.cd_back),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .clickable { onBack() }
@@ -197,7 +202,7 @@ fun HomeScreen(
                 .size(24.dp),
         )
         Text(
-            text = "Screen recorder",
+            text = stringResource(R.string.title_screen_recorder),
             style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -210,11 +215,13 @@ fun HomeScreen(
             },
         ) {
             Text(
-                text = when {
-                    isRecording && isPaused -> "Recording paused"
-                    isRecording -> "Recording…"
-                    else -> "Ready to record"
-                },
+                text = stringResource(
+                    when {
+                        isRecording && isPaused -> R.string.state_recording_paused
+                        isRecording -> R.string.state_recording
+                        else -> R.string.state_ready
+                    },
+                ),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = if (isRecording) {
@@ -227,12 +234,12 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
-        SectionHeader("Recording settings")
+        SectionHeader(stringResource(R.string.section_recording_settings))
 
         SettingRow(
             iconRes = R.drawable.ic_param_resolution,
-            title = "Resolution",
-            description = "Higher resolution looks sharper",
+            title = stringResource(R.string.setting_resolution_title),
+            description = stringResource(R.string.setting_resolution_desc),
             value = resolutionSize(settings.resolution),
             options = ResolutionMode.entries,
             selected = settings.resolution,
@@ -241,8 +248,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_quality,
-            title = "Video quality",
-            description = "Higher quality means larger files",
+            title = stringResource(R.string.setting_video_quality_title),
+            description = stringResource(R.string.setting_video_quality_desc),
             value = "${settings.videoBitrateMbps} Mbps",
             options = RecordingSettings.VIDEO_BITRATE_PRESETS_MBPS,
             selected = settings.videoBitrateMbps,
@@ -251,8 +258,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_codec,
-            title = "Video codec",
-            description = "H.265 saves space at the same quality; H.264 is more compatible",
+            title = stringResource(R.string.setting_codec_title),
+            description = stringResource(R.string.setting_codec_desc),
             value = settings.codec.label,
             options = VideoCodec.entries,
             selected = settings.codec,
@@ -261,8 +268,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_sound,
-            title = "Audio source",
-            description = "System sounds or microphone",
+            title = stringResource(R.string.setting_audio_source_title),
+            description = stringResource(R.string.setting_audio_source_desc),
             value = settings.audioSource.label,
             options = AudioSourceMode.entries,
             selected = settings.audioSource,
@@ -273,8 +280,8 @@ fun HomeScreen(
         if (settings.usesAudio) {
             SettingRow(
                 iconRes = R.drawable.ic_param_audio_quality,
-                title = "Audio quality",
-                description = "Higher quality means larger files",
+                title = stringResource(R.string.setting_audio_quality_title),
+                description = stringResource(R.string.setting_audio_quality_desc),
                 value = "${settings.audioBitrateKbps} kbps",
                 options = RecordingSettings.AUDIO_BITRATE_PRESETS_KBPS,
                 selected = settings.audioBitrateKbps,
@@ -284,7 +291,7 @@ fun HomeScreen(
         }
         if (settings.audioSource == AudioSourceMode.INTERNAL) {
             Text(
-                text = "Some apps block their audio from being captured; that app will be recorded in silence.",
+                text = stringResource(R.string.internal_audio_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -292,8 +299,8 @@ fun HomeScreen(
         }
         SettingRow(
             iconRes = R.drawable.ic_param_framerate,
-            title = "Frame rate",
-            description = "A higher frame rate reduces motion blur",
+            title = stringResource(R.string.setting_frame_rate_title),
+            description = stringResource(R.string.setting_frame_rate_desc),
             value = "${settings.frameRate.fps} fps",
             options = FrameRate.entries,
             selected = settings.frameRate,
@@ -302,9 +309,10 @@ fun HomeScreen(
         )
 
         Text(
-            text = "Estimated size: " +
-                String.format(Locale.US, "%.1f", settings.estimatedMegabytesPerMinute()) +
-                " MB per minute",
+            text = stringResource(
+                R.string.estimated_size,
+                String.format(Locale.US, "%.1f", settings.estimatedMegabytesPerMinute()),
+            ),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp),
@@ -313,18 +321,18 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(12.dp))
         HorizontalDivider()
         Spacer(modifier = Modifier.height(12.dp))
-        SectionHeader("Recording options")
+        SectionHeader(stringResource(R.string.section_recording_options))
         SwitchRow(
             iconRes = R.drawable.ic_param_lock,
-            title = "Lock screen to finish",
-            description = "Stop recording and save it when the screen is locked",
+            title = stringResource(R.string.option_lock_screen_title),
+            description = stringResource(R.string.option_lock_screen_desc),
             checked = settings.stopOnScreenOff,
             onCheckedChange = { onSettingsChange(settings.copy(stopOnScreenOff = it)) },
         )
         SwitchRow(
             iconRes = R.drawable.ic_param_floating,
-            title = "Show floating controls",
-            description = "Capsule for quick recording (requires overlay permission)",
+            title = stringResource(R.string.option_floating_title),
+            description = stringResource(R.string.option_floating_desc),
             checked = settings.showFloatingControls,
             onCheckedChange = { enabled ->
                 onSettingsChange(settings.copy(showFloatingControls = enabled))
@@ -363,17 +371,17 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        SectionTitle("My recordings")
+        SectionTitle(stringResource(R.string.section_my_recordings))
         OutlinedButton(
             onClick = onRefreshRecordings,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Refresh list")
+            Text(stringResource(R.string.action_refresh_list))
         }
         if (recordings.isEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "No recordings yet.",
+                text = stringResource(R.string.recordings_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -393,9 +401,15 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { onPlay(item) }) { Text("Play") }
-                    TextButton(onClick = { onShare(item) }) { Text("Share") }
-                    TextButton(onClick = { onDelete(item) }) { Text("Delete") }
+                    TextButton(onClick = { onPlay(item) }) {
+                        Text(stringResource(R.string.action_play))
+                    }
+                    TextButton(onClick = { onShare(item) }) {
+                        Text(stringResource(R.string.action_share))
+                    }
+                    TextButton(onClick = { onDelete(item) }) {
+                        Text(stringResource(R.string.action_delete))
+                    }
                 }
             }
         }
@@ -515,7 +529,7 @@ private fun <T> SettingRow(
                         {
                             Icon(
                                 painter = painterResource(R.drawable.ic_check),
-                                contentDescription = "Seleccionado",
+                                contentDescription = stringResource(R.string.cd_selected),
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(20.dp),
                             )

@@ -90,17 +90,17 @@ app/src/main/java/com/screencorder/app/
 │   │                                # (el token es de un solo uso en Android 14+):
 │   │                                # la cápsula puede regrabar sin diálogo; se libera
 │   │                                # con la ✕ de la cápsula o si el sistema lo detiene
-│   ├── RecorderTileService.kt       # Tile de Ajustes rápidos («Grabar pantalla»):
+│   ├── CapsuleOverlay.kt             # Cápsula flotante (reposo/grabación, arrastre, cuenta
+│   │                                # atrás, cronómetro 500 ms y skip-capture en preDraw)
+│   ├── RecorderTileService.kt       # Tile de Ajustes rápidos («Record screen»):
 │   │                                # toca → ConsentActivity; grabando → Detener; pausa → Reanudar
 │   ├── ConsentActivity.kt           # Trampolín transparente del tile: carga ajustes,
 │   │                                # pide RECORD_AUDIO si hace falta y consentimiento de captura
 │   └── RecordingService.kt          # Foreground service: startForeground ANTES de
 │                                    # getMediaProjection; tipos dinámicos; notificación
-│                                    # Pausar/Reanudar/Detener con resumen; cápsula flotante
-│                                    # estilo HyperOS: reposo (rojo/carpeta/tuerca/✕) y
-│                                    # grabando (parar + cronómetro), visible durante la
-│                                    # grabación si el sistema permite excluirla (si no, se
-│                                    # oculta: nunca sale en el video); arrastrable con límites
+│                                    # Pausar/Reanudar/Detener con resumen; delega la cápsula
+│                                    # (CapsuleOverlay) y libera la proyección al destruirse;
+│                                    # texto visible siempre desde strings.xml
 └── ui/
     └── HomeScreen.kt                # Ajustes, controles Grabar/Pausar/Detener y lista
 ```

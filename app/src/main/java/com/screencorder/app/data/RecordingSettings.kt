@@ -47,8 +47,6 @@ data class RecordingSettings(
 
     fun videoBitrateBps(): Int = sanitized().videoBitrateMbps * 1_000_000
 
-    fun audioBitrateBps(): Int = if (usesAudio) sanitized().audioBitrateKbps * 1_000 else 0
-
     /** One-line human summary, e.g. for the sticky bar, notification and saved toast. */
     fun summaryLine(width: Int, height: Int): String {
         val s = sanitized()

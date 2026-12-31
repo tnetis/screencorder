@@ -12,10 +12,12 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
+import com.screencorder.app.R
 import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.RecordingsRepository
 import com.screencorder.app.data.VideoCodec
+import java.lang.ref.WeakReference
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -123,20 +125,22 @@ class ScreenRecorderEngine(
             inputSurface = surface
             videoEncoder.start()
 
+            // Weak reference: this callback stays registered on the reused
+            // MediaProjection session, so it must not retain finished engines.
+            val engineRef = WeakReference(this)
             val callback = object : MediaProjection.Callback() {
                 override fun onStop() {
                     // User pressed the system "stop" affordance (Android 15+).
                     // stop() joins encoder threads: keep it off the main thread.
-                    mainHandler.post { Thread { stop() }.start() }
+                    val engine = engineRef.get() ?: return
+                    engine.mainHandler.post { Thread { engine.stop() }.start() }
                 }
 
                 override fun onCapturedContentResize(width: Int, height: Int) {
                     // Keep recording through rotation / fullscreen video /
                     // calls. The VirtualDisplay and encoder surface stay at
                     // their initial size and Android letterboxes the new
-                    // aspect ratio into them automatically; restarting or
-                    // stopping here would cut the recording (the first call
-                    // also happens right after capture begins, not a resize).
+                    // aspect ratio into them automatically.
                 }
             }
             projectionCallback = callback
@@ -165,9 +169,20 @@ class ScreenRecorderEngine(
                     audio.start()
                 } catch (e: Exception) {
                     // Degrade to video-only instead of losing the recording.
+                    try {
+                        audioEncoder?.stop()
+                    } catch (_: Exception) {
+                        // Audio never started.
+                    }
+                    audioEncoder = null
                     requiredAudio = false
                     synchronized(muxerLock) { maybeStartMuxerLocked() }
-                    listener.onWarning("Audio unavailable: ${e.message ?: e.javaClass.simpleName}")
+                    listener.onWarning(
+                        appContext.getString(
+                            R.string.warning_audio_unavailable,
+                            e.message ?: e.javaClass.simpleName,
+                        ),
+                    )
                 }
             }
 
@@ -196,7 +211,11 @@ class ScreenRecorderEngine(
             settings.frameRate != requestedSanitized.frameRate
         ) {
             listener.onWarning(
-                "Adjusted to hardware: ${settings.codec.label} at ${settings.frameRate.fps} FPS",
+                appContext.getString(
+                    R.string.warning_adjusted_hardware,
+                    settings.codec.label,
+                    settings.frameRate.fps,
+                ),
             )
         }
         listener.onStarted()
@@ -231,7 +250,12 @@ class ScreenRecorderEngine(
                 mainHandler,
             )
         } catch (e: Exception) {
-            listener.onWarning("Could not resume: ${e.message ?: e.javaClass.simpleName}")
+            listener.onWarning(
+                appContext.getString(
+                    R.string.error_resume_failed,
+                    e.message ?: e.javaClass.simpleName,
+                ),
+            )
             return
         }
         audioEncoder?.setPaused(false)
@@ -298,7 +322,7 @@ class ScreenRecorderEngine(
             if (successUri != null) {
                 listener.onFinished(successUri)
             } else {
-                listener.onError("Recording ended empty or was cancelled")
+                listener.onError(appContext.getString(R.string.error_recording_empty))
             }
         }
     }
@@ -494,7 +518,12 @@ class ScreenRecorderEngine(
         requiredAudio = false
         synchronized(muxerLock) { maybeStartMuxerLocked() }
         if (wasRequired && running) {
-            listener.onWarning("Audio stopped: ${error.message ?: error.javaClass.simpleName}")
+            listener.onWarning(
+                appContext.getString(
+                    R.string.warning_audio_stopped,
+                    error.message ?: error.javaClass.simpleName,
+                ),
+            )
         }
     }
 
