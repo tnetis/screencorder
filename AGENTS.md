@@ -307,7 +307,7 @@ esto no se puede verificar aquí):
 - [ ] Fase 5 — firma de releases (§11) y primer tag `v0.2.0`/`v1.0.0`.
 - [x] Opcional: Quick Settings Tile (`TileService`) para grabar sin abrir la app
       (reutiliza el mismo flujo de permisos; el token lo pide la Activity).
-- [x] Opcional: cápsula flotante estilo HyperOS (píldora gris `#5F6368`):
+- [x] Opcional: cápsula flotante estilo HyperOS (píldora gris oscura `#3C4043` al 78 % de opacidad):
       - En reposo: círculo rojo anillado / carpeta / tuerca hexagonal / ✕.
       - Grabando: círculo blanco con cuadrado rojo (parar) + cronómetro `mm:ss`
         (excluye pausas); al parar vuelve sola al estado reposo (mismo servicio).

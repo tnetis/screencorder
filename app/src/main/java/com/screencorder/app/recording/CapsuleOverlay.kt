@@ -121,7 +121,7 @@ class CapsuleOverlay(
             setPadding(px(3), px(3), px(3), px(3))
             background = GradientDrawable().apply {
                 cornerRadius = px(21).toFloat()
-                setColor(0xE65F6368.toInt())
+                setColor(0xC73C4043.toInt())
             }
         }
 
@@ -199,7 +199,7 @@ class CapsuleOverlay(
             setPadding(px(3), px(3), px(3), px(3))
             background = GradientDrawable().apply {
                 cornerRadius = px(21).toFloat()
-                setColor(0xE65F6368.toInt())
+                setColor(0xC73C4043.toInt())
             }
         }
         val stopButton = ImageView(context).apply {
