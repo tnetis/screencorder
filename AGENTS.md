@@ -89,8 +89,8 @@ app/src/main/java/com/screencorder/app/
 │   │                                # pide RECORD_AUDIO si hace falta y consentimiento de captura
 │   └── RecordingService.kt          # Foreground service: startForeground ANTES de
 │                                    # getMediaProjection; tipos dinámicos; notificación
-│                                    # Pausar/Reanudar/Detener con resumen; pastilla flotante
-│                                    # opcional durante la grabación; flags isRecording/isPaused
+│                                    # Pausar/Reanudar/Detener con resumen; cápsula flotante
+│                                    # previa (se oculta al grabar: no debe salir en el video)
 └── ui/
     └── HomeScreen.kt                # Ajustes, controles Grabar/Pausar/Detener y lista
 ```

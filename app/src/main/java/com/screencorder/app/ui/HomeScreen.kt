@@ -40,6 +40,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingItem
@@ -47,6 +48,7 @@ import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
 import com.screencorder.app.data.VideoCodec
 import com.screencorder.app.recording.EncoderCapabilities
+import com.screencorder.app.recording.RecordingService
 import java.util.Locale
 
 /**
@@ -281,7 +283,7 @@ fun HomeScreen(
         )
         SwitchRow(
             title = "Mostrar control flotante",
-            description = "Pastilla sobre otras apps durante la grabación (requiere permiso de superposición)",
+            description = "Cápsula para grabar sin abrir la app (se oculta al grabar para no salir en el video)",
             checked = settings.showFloatingControls,
             onCheckedChange = { enabled ->
                 onSettingsChange(settings.copy(showFloatingControls = enabled))
@@ -294,6 +296,17 @@ fun HomeScreen(
                         context.startActivity(intent)
                     } catch (_: Exception) {
                         // No settings app available: overlay stays hidden.
+                    }
+                } else if (enabled) {
+                    try {
+                        ContextCompat.startForegroundService(
+                            context,
+                            Intent(context, RecordingService::class.java).setAction(
+                                RecordingService.ACTION_SHOW_CAPSULE,
+                            ),
+                        )
+                    } catch (_: Exception) {
+                        // Capsule will open next time from the QS tile.
                     }
                 }
             },

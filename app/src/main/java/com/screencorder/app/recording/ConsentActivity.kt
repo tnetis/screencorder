@@ -4,7 +4,9 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
@@ -32,6 +34,11 @@ class ConsentActivity : ComponentActivity() {
     }
 
     private var pendingSettings: RecordingSettings? = null
+
+    companion object {
+        /** QS tile mode: only show the floating capsule, do not record yet. */
+        const val EXTRA_CAPSULE_ONLY = "capsule_only"
+    }
 
     private val projectionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -67,6 +74,29 @@ class ConsentActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent.getBooleanExtra(EXTRA_CAPSULE_ONLY, false)) {
+            if (!Settings.canDrawOverlays(this)) {
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName"),
+                        ),
+                    )
+                } catch (_: Exception) {
+                    // No settings app available: nothing else we can do.
+                }
+            } else {
+                ContextCompat.startForegroundService(
+                    this,
+                    Intent(this, RecordingService::class.java).setAction(
+                        RecordingService.ACTION_SHOW_CAPSULE,
+                    ),
+                )
+            }
+            finish()
+            return
+        }
         lifecycleScope.launch {
             val settings = settingsRepository.settings.first()
             pendingSettings = settings

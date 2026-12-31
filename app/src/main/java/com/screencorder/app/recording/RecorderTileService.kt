@@ -58,7 +58,7 @@ class RecorderTileService : TileService() {
             },
         )
         tile.state = when {
-            RecordingService.isPaused -> Tile.STATE_PAUSED
+            RecordingService.isPaused -> Tile.STATE_ACTIVE // subtitle says "En pausa"
             RecordingService.isRecording -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
@@ -77,6 +77,9 @@ class RecorderTileService : TileService() {
     private fun launchConsent() {
         val intent = Intent(this, ConsentActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // The tile only opens the floating capsule; recording starts
+            // when the user taps the red circle on it.
+            putExtra(ConsentActivity.EXTRA_CAPSULE_ONLY, true)
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pendingIntent = PendingIntent.getActivity(

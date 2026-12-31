@@ -11,7 +11,9 @@
     <string name="notification_paused_text">Pulsa Reanudar para continuar</string>
     <string name="recording_saved_toast">Grabación guardada en Movies/ScreenRecorder</string>
     <string name="tile_label">Grabar pantalla</string>
-    <string name="tile_subtitle_idle">Toca para grabar</string>
+    <string name="tile_subtitle_idle">Toca para abrir el control</string>
+    <string name="notification_idle_text">Control flotante listo — toca el círculo rojo para grabar</string>
+    <string name="notification_hide_capsule">Ocultar control</string>
     <string name="tile_subtitle_recording">Grabando…</string>
     <string name="tile_subtitle_paused">En pausa — toca para reanudar</string>
 </resources>

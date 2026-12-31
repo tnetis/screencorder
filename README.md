@@ -24,9 +24,10 @@ localmente en el dispositivo.
 - Guardado local en `Movies/ScreenRecorder` con `MediaStore` (sin permisos
   amplios de almacenamiento; la entrada permanece oculta hasta que el archivo
   está completo) y notificación persistente con **Pausar/Reanudar** y **Detener**.
-- **Acceso rápido** en el panel de ajustes rápidos (tile «Grabar pantalla») para
-  empezar sin cambiar de app, y **control flotante** opcional durante la grabación
-  (pastilla inferior con detener/pausar/abrir/cerrar) si concedes el permiso de superposición.
+- **Acceso rápido** en el panel de ajustes rápidos (tile «Grabar pantalla») que abre la
+  **cápsula flotante** para empezar a grabar sin cambiar de app; la cápsula se oculta en
+  cuanto empieza la grabación para no salir en el video y el botón de ajustes abre esta pantalla
+  (requiere el permiso de superposición, opcional).
 - **Pausa/reanudar** sin cortar el archivo: la imagen se congela en la pausa
   y el audio mantiene la sincronía al reanudar.
 - **Lista de grabaciones** locales con duración y tamaño, para reproducirlas,

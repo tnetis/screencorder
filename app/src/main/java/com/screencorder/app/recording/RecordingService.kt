@@ -17,7 +17,6 @@ import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
-import android.provider.MediaStore
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
@@ -53,7 +52,6 @@ class RecordingService : Service() {
     private var activeForegroundType: Int =
         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
     private var overlayView: View? = null
-    private var overlayPauseButton: ImageView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -73,6 +71,16 @@ class RecordingService : Service() {
                 refreshForegroundIfRecording()
                 engine?.resume()
                 return START_STICKY
+            }
+            ACTION_SHOW_CAPSULE -> {
+                if (engine == null) {
+                    showCapsuleService()
+                }
+                return START_STICKY
+            }
+            ACTION_HIDE_CAPSULE -> {
+                stopSelf()
+                return START_NOT_STICKY
             }
             ACTION_START, null -> {
                 if (engine != null) return START_STICKY
@@ -153,7 +161,8 @@ class RecordingService : Service() {
                 override fun onStarted() {
                     isRecording = true
                     RecorderTileService.refresh(this@RecordingService)
-                    showFloatingControlsIfEnabled(settings)
+                    // The capsule was already hidden before the engine
+                    // started, so it can never appear in the recording.
                 }
 
                 override fun onFinished(uri: android.net.Uri) {
@@ -187,19 +196,23 @@ class RecordingService : Service() {
                 override fun onPaused() {
                     isPaused = true
                     refreshNotification()
-                    updateOverlayPauseIcon()
                     RecorderTileService.refresh(this@RecordingService)
                 }
 
                 override fun onResumed() {
                     isPaused = false
                     refreshNotification()
-                    updateOverlayPauseIcon()
                     RecorderTileService.refresh(this@RecordingService)
                 }
             },
         )
         engine = recorder
+        // Remove the capsule synchronously BEFORE the VirtualDisplay is
+        // created (we are on the main thread here): an overlay window would
+        // otherwise be mirrored into the recording. Third-party apps cannot
+        // exclude a window from MediaProjection reliably (the exclusion
+        // APIs are hidden/system-only), so hiding is the guarantee.
+        hideFloatingControlsNow()
         try {
             recorder.start()
             registerScreenOffReceiverIfNeeded(settings)
@@ -261,15 +274,29 @@ class RecordingService : Service() {
 
     // ------------------------------------------------------- floating controls
 
-    private fun showFloatingControlsIfEnabled(settings: RecordingSettings) {
-        if (!settings.showFloatingControls) return
-        android.os.Handler(Looper.getMainLooper()).post { showFloatingControlsNow() }
+    /**
+     * Idle capsule mode: foreground service showing only the floating pill
+     * (red record button / settings / close). No engine is running; tapping
+     * the red circle opens the consent flow, which transitions this same
+     * service into a recording (hiding the pill first, see startRecording).
+     */
+    private fun showCapsuleService() {
+        createNotificationChannel()
+        activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        startedAtMs = System.currentTimeMillis()
+        try {
+            startForeground(NOTIFICATION_ID, buildIdleNotification(), activeForegroundType)
+        } catch (_: Exception) {
+            return
+        }
+        showFloatingControlsNow()
+        RecorderTileService.refresh(this)
     }
 
     private fun showFloatingControlsNow() {
         if (overlayView != null) return
         if (!Settings.canDrawOverlays(this)) return
-        val windowManager = getSystemService(WINDOW_MANAGER) as? WindowManager ?: return
+        val windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return
         val density = resources.displayMetrics.density
         fun px(value: Int): Int = (value * density).toInt()
 
@@ -302,17 +329,13 @@ class RecordingService : Service() {
                 setOnClickListener { onClick() }
             }
 
-        val stopButton = pillButton(R.drawable.ic_floating_stop, "Detener") { stopRecording() }
-        (stopButton.background as? GradientDrawable)?.setColor(0xFFE53935.toInt())
-        val pauseButton = pillButton(R.drawable.ic_floating_pause, "Pausar o reanudar") {
-            val current = engine
-            if (current != null) {
-                if (isPaused) current.resume() else current.pause()
-            }
+        val recordButton = pillButton(R.drawable.ic_floating_record, "Grabar") {
+            launchConsentFromCapsule()
         }
-        overlayPauseButton = pauseButton
-        val folderButton = pillButton(R.drawable.ic_floating_folder, "Grabaciones") {
-            openRecordingsFolder()
+        recordButton.background = null
+        recordButton.layoutParams = LinearLayout.LayoutParams(px(56), px(56)).apply {
+            marginStart = px(3)
+            marginEnd = px(3)
         }
         val settingsButton = pillButton(R.drawable.ic_floating_settings, "Ajustes") {
             startActivity(
@@ -321,12 +344,11 @@ class RecordingService : Service() {
                 },
             )
         }
-        val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar") {
+        val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar control") {
             hideFloatingControls()
+            stopSelf()
         }
-        root.addView(stopButton)
-        root.addView(pauseButton)
-        root.addView(folderButton)
+        root.addView(recordButton)
         root.addView(settingsButton)
         root.addView(closeButton)
 
@@ -345,40 +367,46 @@ class RecordingService : Service() {
             overlayView = root
         } catch (_: Exception) {
             overlayView = null
-            overlayPauseButton = null
         }
     }
 
-    private fun hideFloatingControls() {
-        android.os.Handler(Looper.getMainLooper()).post {
-            val view = overlayView ?: return@post
-            overlayView = null
-            overlayPauseButton = null
+    /** Opens the consent trampoline via PendingIntent (background-safe). */
+    private fun launchConsentFromCapsule() {
+        val intent = Intent(this, ConsentActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            REQUEST_CONSENT_ACTIVITY,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        try {
+            pendingIntent.send()
+        } catch (_: Exception) {
             try {
-                (getSystemService(WINDOW_MANAGER) as WindowManager).removeViewImmediate(view)
+                startActivity(intent)
             } catch (_: Exception) {
-                // Already removed.
+                showToast("No se pudo abrir el permiso de grabación")
             }
         }
     }
 
-    private fun updateOverlayPauseIcon() {
-        android.os.Handler(Looper.getMainLooper()).post {
-            overlayPauseButton?.setImageResource(
-                if (isPaused) R.drawable.ic_floating_play else R.drawable.ic_floating_pause,
-            )
+    private fun hideFloatingControls() {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            hideFloatingControlsNow()
+        } else {
+            android.os.Handler(Looper.getMainLooper()).post { hideFloatingControlsNow() }
         }
     }
 
-    private fun openRecordingsFolder() {
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+    private fun hideFloatingControlsNow() {
+        val view = overlayView ?: return
+        overlayView = null
         try {
-            startActivity(intent)
+            (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(view)
         } catch (_: Exception) {
-            showToast("Sin app de galería disponible")
+            // Already removed.
         }
     }
 
@@ -439,6 +467,26 @@ class RecordingService : Service() {
         }
     }
 
+    private fun buildIdleNotification(): Notification {
+        val hideIntent = Intent(this, RecordingService::class.java).setAction(ACTION_HIDE_CAPSULE)
+        val hidePendingIntent = PendingIntent.getService(
+            this,
+            REQUEST_HIDE_CAPSULE,
+            hideIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_record)
+            .setContentTitle(getString(R.string.tile_label))
+            .setContentText(getString(R.string.notification_idle_text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, getString(R.string.notification_hide_capsule), hidePendingIntent)
+            .build()
+    }
+
     private fun buildNotification(startedAtMs: Long): Notification {
         fun actionIntent(action: String, requestCode: Int): PendingIntent {
             val intent = Intent(this, RecordingService::class.java).setAction(action)
@@ -493,6 +541,8 @@ class RecordingService : Service() {
         const val ACTION_STOP = "com.screencorder.app.recording.STOP"
         const val ACTION_PAUSE = "com.screencorder.app.recording.PAUSE"
         const val ACTION_RESUME = "com.screencorder.app.recording.RESUME"
+        const val ACTION_SHOW_CAPSULE = "com.screencorder.app.recording.SHOW_CAPSULE"
+        const val ACTION_HIDE_CAPSULE = "com.screencorder.app.recording.HIDE_CAPSULE"
 
         private const val EXTRA_RESULT_CODE = "result_code"
         private const val EXTRA_RESULT_DATA = "result_data"
@@ -510,6 +560,8 @@ class RecordingService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val REQUEST_STOP = 1
         private const val REQUEST_PAUSE_RESUME = 2
+        private const val REQUEST_HIDE_CAPSULE = 3
+        private const val REQUEST_CONSENT_ACTIVITY = 9
 
         /** Set while a recording is alive; polled by the simple Phase-2 UI. */
         @Volatile
