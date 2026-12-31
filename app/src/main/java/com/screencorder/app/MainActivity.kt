@@ -1,6 +1,7 @@
 package com.screencorder.app
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -62,7 +63,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    @Suppress("DEPRECATION") // createScreenCaptureIntent() with no config still works.
+    // getString is used inside event callbacks, not during composition.
+    @Suppress("DEPRECATION")
+    @SuppressLint("LocalContextGetResourceValueCall")
     @Composable
     private fun RecordingApp(lifecycle: Lifecycle) {
         val context = LocalContext.current
