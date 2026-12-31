@@ -118,7 +118,7 @@ class AudioCaptureEncoder(
                     val record = recorder
                     if (record != null) {
                         val read = try {
-                            record.read(discardBuffer, discardBuffer.size)
+                            record.read(discardBuffer, 0, discardBuffer.size)
                         } catch (_: Exception) {
                             0
                         }
