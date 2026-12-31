@@ -2,14 +2,11 @@ package com.screencorder.app.recording
 
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
-import android.media.MediaFormat
-import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
-import com.screencorder.app.data.VideoCodec
 import kotlin.math.min
 
-/** A [RecordingSettings] choice validated against the actual hardware. */
+/** Capture size + requested settings, before encoder negotiation. */
 data class EffectiveVideoConfig(
     val settings: RecordingSettings,
     val width: Int,
@@ -18,10 +15,15 @@ data class EffectiveVideoConfig(
 )
 
 /**
- * Queries the device's hardware encoders so a recording never asks for
- * something the phone cannot do (notably 60 FPS): the chosen codec, size
- * and frame rate are checked against `MediaCodecList` capabilities and
- * gracefully downgraded (HEVC -> H.264, 60 -> 30 FPS) when unsupported.
+ * Resolves the capture size for a recording and locates hardware encoders.
+ *
+ * Codec/FPS negotiation deliberately does NOT happen here: several OEM
+ * encoders (notably MediaTek HEVC) report `isFormatSupported=false` for
+ * surface formats they can actually configure, so capability checks alone
+ * reject combinations the hardware handles fine (verified on a Redmi
+ * Note 14 4G: HEVC was discarded without ever being tried). Instead,
+ * `ScreenRecorderEngine` tries codec/FPS candidates against real
+ * `configure()` calls and only downgrades when configuring truly fails.
  */
 object EncoderCapabilities {
 
@@ -32,28 +34,11 @@ object EncoderCapabilities {
     ): EffectiveVideoConfig {
         val s = requested.sanitized()
         val (width, height) = fitSize(displayWidth, displayHeight, s.resolution)
-
-        val attempts = listOf(
-            s.codec to s.frameRate,
-            s.codec to FrameRate.FPS_30,
-            VideoCodec.AVC to s.frameRate,
-            VideoCodec.AVC to FrameRate.FPS_30,
-        ).distinct()
-
-        for ((codec, frameRate) in attempts) {
-            val encoder = findVideoEncoder(codec.mimeType) ?: continue
-            val effective = if (codec == s.codec && frameRate == s.frameRate) s
-                else s.copy(codec = codec, frameRate = frameRate)
-            if (isSupported(encoder, codec.mimeType, width, height, frameRate.fps)) {
-                return EffectiveVideoConfig(effective, width, height, encoder.name)
-            }
-        }
-        // Last resort: let MediaCodec.createEncoderByType decide at configure time.
         return EffectiveVideoConfig(
-            s.copy(codec = VideoCodec.AVC, frameRate = FrameRate.FPS_30),
-            width,
-            height,
-            encoderName = null,
+            settings = s,
+            width = width,
+            height = height,
+            encoderName = findVideoEncoder(s.codec.mimeType)?.name,
         )
     }
 
@@ -92,46 +77,5 @@ object EncoderCapabilities {
             val name = info.name.lowercase()
             if (name.contains("google") || name.startsWith("c2.android")) 1 else 0
         }
-    }
-
-    private fun isSupported(
-        encoder: MediaCodecInfo,
-        mimeType: String,
-        width: Int,
-        height: Int,
-        fps: Int,
-    ): Boolean {
-        val caps = try {
-            encoder.getCapabilitiesForType(mimeType)
-        } catch (_: Exception) {
-            return false
-        }
-        val format = MediaFormat.createVideoFormat(mimeType, width, height).apply {
-            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 1_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
-        }
-        val formatOk = try {
-            caps.isFormatSupported(format)
-        } catch (_: Exception) {
-            true // Unknown: let configure() be the judge.
-        }
-        if (!formatOk) return false
-
-        val videoCaps = try {
-            caps.videoCapabilities
-        } catch (_: Exception) {
-            null
-        } ?: return true
-        val fpsOk = try {
-            // Per-size range (Double) when available; generic range is Int.
-            val forSize = videoCaps.getSupportedFrameRatesFor(width, height)
-            forSize?.contains(fps.toDouble())
-                ?: videoCaps.supportedFrameRates?.contains(fps)
-                ?: true
-        } catch (_: Exception) {
-            true
-        }
-        return fpsOk
     }
 }

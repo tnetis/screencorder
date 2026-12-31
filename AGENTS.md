@@ -72,8 +72,9 @@ app/src/main/java/com/screencorder/app/
 │   ├── SettingsRepository.kt        # DataStore Preferences (nunca SharedPreferences a mano)
 │   └── RecordingsRepository.kt      # MediaStore: crear pending, publicar, borrar, LISTAR
 ├── recording/
-│   ├── EncoderCapabilities.kt       # Consulta hardware real; degrada HEVC→AVC, 60→30 FPS;
-│   │                                # fitSize() consciente de orientación (bordes largo/corto)
+│   ├── EncoderCapabilities.kt       # Calcula el tamaño (fitSize consciente de orientación);
+│   │                                # codec/FPS se negocian en el engine probando configure()
+│   │                                # real por candidatos (isFormatSupported es pesimista en MediaTek)
 │   ├── AudioCaptureEncoder.kt       # AudioRecord (interno|mic) → AAC-LC; pausa = descartar
 │   │                                # muestras contando frames (timestamps siguen avanzando)
 │   ├── ScreenRecorderEngine.kt      # VirtualDisplay + MediaCodec(video) + MediaMuxer único;
@@ -226,6 +227,7 @@ Comprobados contra SDK 36 / docs oficiales — buscar antes de "recordar" una AP
 | `AudioRecord.Builder.build()` sin más | Lint `MissingPermission`: comprobar `RECORD_AUDIO` antes (servicio lo degrada a warning) |
 | `encoder.start()` y luego `createInputSurface()` | Falla en dispositivo: *"setInputSurface() is valid only at Configured state"*. Orden correcto: `configure()` → `createInputSurface()` → `start()` (detectado en prueba real con 60 FPS/H.265/nativa) |
 | Tratar todo `onCapturedContentResize` como rotación | Se dispara **al comenzar** la captura: la grabación se detenía a los ~0,35 s (MP4 real analizado: 7 muestras de video). Ignorar el primer callback; detener solo si el tamaño difiere del configurado |
+| Descartar HEVC porque `isFormatSupported=false` | En MediaTek (Redmi Note 14) ese chequeo rechaza formatos Surface que el encoder sí configura: HEVC se descartaba sin probarse. Negociar codec/FPS probando `configure()` real por candidatos y degradar solo ante fallo real |
 
 ## 10. Tests y validación
 

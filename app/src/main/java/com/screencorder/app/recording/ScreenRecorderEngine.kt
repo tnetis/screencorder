@@ -12,8 +12,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.Surface
+import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.RecordingsRepository
+import com.screencorder.app.data.VideoCodec
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -100,7 +102,7 @@ class ScreenRecorderEngine(
             metrics.widthPixels,
             metrics.heightPixels,
         )
-        val settings = effective.settings
+        var settings = effective.settings
         effectiveConfig = effective
         displayDpi = metrics.densityDpi
 
@@ -112,7 +114,10 @@ class ScreenRecorderEngine(
                 MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4,
             )
 
-            val videoEncoder = createVideoEncoder(effective)
+            val created = createVideoEncoder(effective)
+            val videoEncoder = created.first
+            settings = created.second
+            effectiveConfig = effective.copy(settings = created.second)
             encoder = videoEncoder
             // createInputSurface() is only valid in the Configured state:
             // it MUST be called after configure() and before start().
@@ -302,50 +307,93 @@ class ScreenRecorderEngine(
 
     // ------------------------------------------------------------------ video
 
-    private fun createVideoEncoder(effective: EffectiveVideoConfig): MediaCodec {
-        val settings = effective.settings
-        val mime = settings.codec.mimeType
+    /**
+     * Tries codec/FPS candidates against real `configure()` calls, in order:
+     * requested codec+FPS, requested codec at 30 FPS, H.264 at requested FPS,
+     * H.264 at 30 FPS. Capability pre-checks (`isFormatSupported`) are too
+     * pessimistic on some OEM encoders (e.g. MediaTek HEVC rejects surface
+     * formats it can actually configure), so `configure()` is ground truth.
+     * Returns the working encoder plus the settings actually used (the caller
+     * warns the user when they differ from what was requested).
+     */
+    private fun createVideoEncoder(
+        effective: EffectiveVideoConfig,
+    ): Pair<MediaCodec, RecordingSettings> {
+        val requested = effective.settings
+        val candidates = listOf(
+            requested.codec to requested.frameRate,
+            requested.codec to FrameRate.FPS_30,
+            VideoCodec.AVC to requested.frameRate,
+            VideoCodec.AVC to FrameRate.FPS_30,
+        ).distinct()
 
-        fun buildFormat(detailed: Boolean): MediaFormat =
-            MediaFormat.createVideoFormat(mime, effective.width, effective.height).apply {
+        fun buildFormat(codec: VideoCodec, frameRate: FrameRate, detailed: Boolean): MediaFormat =
+            MediaFormat.createVideoFormat(codec.mimeType, effective.width, effective.height).apply {
                 setInteger(
                     MediaFormat.KEY_COLOR_FORMAT,
                     MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
                 )
-                setInteger(MediaFormat.KEY_BIT_RATE, settings.videoBitrateBps())
-                setInteger(MediaFormat.KEY_FRAME_RATE, settings.frameRate.fps)
+                setInteger(MediaFormat.KEY_BIT_RATE, requested.videoBitrateBps())
+                setInteger(MediaFormat.KEY_FRAME_RATE, frameRate.fps)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
                 if (detailed) {
-                    setInteger(MediaFormat.KEY_CAPTURE_RATE, settings.frameRate.fps)
-                    val mode = preferredBitrateMode(mime, effective.encoderName)
+                    setInteger(MediaFormat.KEY_CAPTURE_RATE, frameRate.fps)
+                    val encoderName = EncoderCapabilities.findVideoEncoder(codec.mimeType)?.name
+                    val mode = preferredBitrateMode(codec.mimeType, encoderName)
                     if (mode != null) {
                         setInteger(MediaFormat.KEY_BITRATE_MODE, mode)
                     }
                 }
             }
 
-        val encoder = effective.encoderName?.let { name ->
-            try {
-                MediaCodec.createByCodecName(name)
-            } catch (_: Exception) {
+        fun newEncoder(codec: VideoCodec): MediaCodec {
+            val mime = codec.mimeType
+            val name = EncoderCapabilities.findVideoEncoder(mime)?.name
+            return if (name != null) {
+                try {
+                    MediaCodec.createByCodecName(name)
+                } catch (_: Exception) {
+                    MediaCodec.createEncoderByType(mime)
+                }
+            } else {
                 MediaCodec.createEncoderByType(mime)
             }
-        } ?: MediaCodec.createEncoderByType(mime)
+        }
 
-        return try {
-            encoder.configure(buildFormat(detailed = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            encoder
-        } catch (_: Exception) {
-            // Some hardware encoders reject optional keys: retry minimal.
+        fun releaseQuietly(codec: MediaCodec?) {
             try {
-                encoder.release()
+                codec?.release()
             } catch (_: Exception) {
-                // Ignore.
-            }
-            MediaCodec.createEncoderByType(mime).apply {
-                configure(buildFormat(detailed = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                // Already released.
             }
         }
+
+        for ((codec, frameRate) in candidates) {
+            val chosen = requested.copy(codec = codec, frameRate = frameRate)
+            // Detailed format first (capture rate + bitrate mode), then minimal:
+            // some hardware encoders reject the optional keys.
+            for (detailed in listOf(true, false)) {
+                val encoder = try {
+                    newEncoder(codec)
+                } catch (_: Exception) {
+                    null
+                } ?: break
+                try {
+                    encoder.configure(
+                        buildFormat(codec, frameRate, detailed),
+                        null,
+                        null,
+                        MediaCodec.CONFIGURE_FLAG_ENCODE,
+                    )
+                    return encoder to chosen
+                } catch (_: Exception) {
+                    releaseQuietly(encoder)
+                }
+            }
+        }
+        throw IllegalStateException(
+            "No usable video encoder for ${requested.codec.label} ${requested.frameRate.fps} FPS",
+        )
     }
 
     private fun preferredBitrateMode(mimeType: String, encoderName: String?): Int? {
