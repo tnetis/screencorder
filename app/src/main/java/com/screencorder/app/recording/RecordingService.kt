@@ -17,6 +17,7 @@ import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.MediaStore
@@ -42,6 +43,7 @@ import com.screencorder.app.data.SettingsRepository
 import com.screencorder.app.data.VideoCodec
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import java.util.Locale
 
 /**
  * Foreground service that owns the recording engine.
@@ -65,6 +67,14 @@ class RecordingService : Service() {
     private var overlayParams: WindowManager.LayoutParams? = null
     private var countdownView: View? = null
     private var countdownHandler: android.os.Handler? = null
+    private var capsuleActive = false
+    private var recordingStartedAtMs = 0L
+    private var pauseStartedAtMs = 0L
+    private var pausedTotalMs = 0L
+    private var timerHandler: Handler? = null
+    private var timerRunnable: Runnable? = null
+    private var timerView: TextView? = null
+    private var canSkipCapture = false
     private var dragStartRawX = 0f
     private var dragStartRawY = 0f
     private var dragStartX = 0
@@ -149,6 +159,7 @@ class RecordingService : Service() {
                 return START_STICKY
             }
             ACTION_HIDE_CAPSULE -> {
+                capsuleActive = false
                 ProjectionSession.release()
                 hideFloatingControls()
                 stopSelf()
@@ -168,6 +179,8 @@ class RecordingService : Service() {
         isPaused = false
         unregisterScreenOffReceiver()
         cancelCountdown()
+        stopTimerUpdates()
+        capsuleActive = false
         hideFloatingControls()
         RecorderTileService.refresh(this)
         try {
@@ -260,9 +273,16 @@ class RecordingService : Service() {
             listener = object : ScreenRecorderEngine.Listener {
                 override fun onStarted() {
                     isRecording = true
+                    recordingStartedAtMs = System.currentTimeMillis()
+                    pauseStartedAtMs = 0L
+                    pausedTotalMs = 0L
                     RecorderTileService.refresh(this@RecordingService)
-                    // The capsule was already hidden before the engine
-                    // started, so it can never appear in the recording.
+                    // Keep the capsule visible in its recording state
+                    // (stop + timer). The capsule was removed before the
+                    // engine started; it is only shown again if the system
+                    // can exclude it from the capture (skip-capture), so it
+                    // never appears in the recorded video.
+                    showRecordingCapsule()
                 }
 
                 override fun onFinished(uri: android.net.Uri) {
@@ -272,10 +292,16 @@ class RecordingService : Service() {
                     isPaused = false
                     engine = null
                     unregisterScreenOffReceiver()
-                    hideFloatingControls()
-                    RecorderTileService.refresh(this@RecordingService)
-                    stopForeground(STOP_FOREGROUND_REMOVE)
-                    stopSelf()
+                    stopTimerUpdates()
+                    if (capsuleActive) {
+                        // May arrive from the engine's stop thread: UI work on main.
+                        Handler(Looper.getMainLooper()).post { returnToIdleCapsule() }
+                    } else {
+                        hideFloatingControls()
+                        RecorderTileService.refresh(this@RecordingService)
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                     showToast(
                         if (summary != null) {
                             "Grabación guardada\n$summary"
@@ -295,11 +321,16 @@ class RecordingService : Service() {
 
                 override fun onPaused() {
                     isPaused = true
+                    pauseStartedAtMs = System.currentTimeMillis()
                     refreshNotification()
                     RecorderTileService.refresh(this@RecordingService)
                 }
 
                 override fun onResumed() {
+                    if (pauseStartedAtMs > 0) {
+                        pausedTotalMs += System.currentTimeMillis() - pauseStartedAtMs
+                        pauseStartedAtMs = 0L
+                    }
                     isPaused = false
                     refreshNotification()
                     RecorderTileService.refresh(this@RecordingService)
@@ -410,7 +441,6 @@ class RecordingService : Service() {
     private fun showFloatingControlsNow() {
         if (overlayView != null) return
         if (!Settings.canDrawOverlays(this)) return
-        val windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return
         val density = resources.displayMetrics.density
         fun px(value: Int): Int = (value * density).toInt()
 
@@ -462,6 +492,7 @@ class RecordingService : Service() {
             )
         }
         val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar control") {
+            capsuleActive = false
             ProjectionSession.release()
             hideFloatingControls()
             stopSelf()
@@ -472,13 +503,29 @@ class RecordingService : Service() {
         root.addView(closeButton)
         root.setOnTouchListener(overlayDragListener)
 
+        if (addOverlayView(root)) {
+            capsuleActive = true
+            // Probe once whether this ROM lets us exclude our own overlay
+            // from MediaProjection (hidden SurfaceControl skip-capture API).
+            // If it works, the capsule can stay visible while recording
+            // without appearing in the video; otherwise it hides during
+            // recording (see showRecordingCapsule).
+            canSkipCapture = tryExcludeOverlayFromCapture(root)
+        }
+    }
+
+    /** Adds an overlay view keeping the capsule's last dragged position. */
+    private fun addOverlayView(root: View): Boolean {
+        val windowManager = getSystemService(WINDOW_SERVICE) as? WindowManager ?: return false
+        val density = resources.displayMetrics.density
+        fun px(value: Int): Int = (value * density).toInt()
         root.measure(
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
             View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
         )
         val screenWidth = resources.displayMetrics.widthPixels
         val screenHeight = resources.displayMetrics.heightPixels
-
+        val previous = overlayParams
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -487,18 +534,224 @@ class RecordingService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = ((screenWidth - root.measuredWidth) / 2).coerceAtLeast(0)
-            y = (screenHeight - root.measuredHeight - px(24)).coerceAtLeast(0)
+            if (previous != null) {
+                x = previous.x.coerceIn(0, (screenWidth - root.measuredWidth).coerceAtLeast(0))
+                y = previous.y.coerceIn(0, (screenHeight - root.measuredHeight).coerceAtLeast(0))
+            } else {
+                x = ((screenWidth - root.measuredWidth) / 2).coerceAtLeast(0)
+                y = (screenHeight - root.measuredHeight - px(24)).coerceAtLeast(0)
+            }
         }
-        overlayParams = params
-        try {
+        return try {
             windowManager.addView(root, params)
             overlayView = root
+            overlayParams = params
+            true
         } catch (e: Exception) {
             overlayView = null
-            overlayParams = null
             showToast("No se pudo mostrar la cápsula: ${e.message}")
+            false
         }
+    }
+
+    /**
+     * Recording state of the capsule (reference design): one white circle
+     * with a red rounded-square stop button plus an mm:ss timer, on the same
+     * grey pill. Only shown while recording AND when the system accepts
+     * excluding the overlay from the capture; otherwise the capsule stays
+     * hidden so it can never appear in the video.
+     */
+    private fun showRecordingCapsule() {
+        if (!capsuleActive || !Settings.canDrawOverlays(this) || !canSkipCapture) return
+        hideFloatingControlsNow()
+        val density = resources.displayMetrics.density
+        fun px(value: Int): Int = (value * density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            setPadding(px(5), px(5), px(5), px(5))
+            background = GradientDrawable().apply {
+                cornerRadius = px(28).toFloat()
+                setColor(0xE65F6368.toInt())
+            }
+        }
+        val stopButton = ImageView(this).apply {
+            setImageResource(R.drawable.ic_capsule_stop)
+            contentDescription = "Detener grabación"
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = null
+            layoutParams = LinearLayout.LayoutParams(px(46), px(46))
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { stopRecording() }
+            setOnTouchListener(overlayDragListener)
+        }
+        val timer = TextView(this).apply {
+            setTextColor(0xFFFFFFFF.toInt())
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setPadding(px(8), 0, px(16), 0)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            )
+            text = "00:00"
+        }
+        root.addView(stopButton)
+        root.addView(timer)
+        root.setOnTouchListener(overlayDragListener)
+
+        if (addOverlayView(root)) {
+            if (!tryExcludeOverlayFromCapture(root)) {
+                // Capability changed unexpectedly: hide it, never leak into video.
+                hideFloatingControlsNow()
+            } else {
+                startTimerUpdates(timer)
+            }
+        }
+    }
+
+    /**
+     * Best-effort exclusion of a window from screen capture. Android has no
+     * public API for this; SurfaceControl.Transaction#setSkipCapture()
+     * (API 33+) / setSkipScreenshot() are system-hidden. They are invoked
+     * via reflection after relaxing hidden-API checks (works on debug
+     * builds / permissive ROMs). Returns false if unavailable.
+     */
+    private fun tryExcludeOverlayFromCapture(view: View): Boolean {
+        relaxHiddenApiIfPossible()
+        return try {
+            val root = view.parent ?: return false
+            val scClass = Class.forName("android.view.SurfaceControl")
+            val surfaceControl: Any? = try {
+                root.javaClass.getMethod("getSurfaceControl").invoke(root)
+            } catch (_: Exception) {
+                try {
+                    val field = root.javaClass.getDeclaredField("mSurfaceControl")
+                    field.isAccessible = true
+                    field.get(root)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (surfaceControl == null) return false
+            val txClass = Class.forName("android.view.SurfaceControl\$Transaction")
+            val tx = txClass.getDeclaredConstructor().newInstance()
+            var applied = false
+            for (methodName in listOf("setSkipCapture", "setSkipScreenshot")) {
+                try {
+                    val m = txClass.getMethod(
+                        methodName,
+                        scClass,
+                        Boolean::class.javaPrimitiveType,
+                    )
+                    m.invoke(tx, surfaceControl, true)
+                    applied = true
+                    break
+                } catch (_: Exception) {
+                    // Try next hidden method name.
+                }
+            }
+            if (!applied) return false
+            var committed = false
+            for (applyName in listOf("apply", "commit")) {
+                try {
+                    txClass.getMethod(applyName).invoke(tx)
+                    committed = true
+                    break
+                } catch (_: Exception) {
+                    // Try next.
+                }
+            }
+            committed
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private var hiddenApiRelaxed = false
+
+    private fun relaxHiddenApiIfPossible() {
+        if (hiddenApiRelaxed) return
+        hiddenApiRelaxed = true
+        try {
+            val vmClass = Class.forName("dalvik.system.VMRuntime")
+            val runtime = vmClass.getDeclaredMethod("getRuntime").invoke(null)
+            val setExemptions = vmClass.getDeclaredMethod(
+                "setHiddenApiExemptions",
+                Array<String>::class.java,
+            )
+            setExemptions.invoke(runtime, arrayOf("L"))
+        } catch (_: Exception) {
+            // Blocked on non-debuggable builds: skip-capture will simply fail.
+        }
+    }
+
+    private fun startTimerUpdates(view: TextView) {
+        stopTimerUpdates()
+        timerView = view
+        val handler = Handler(Looper.getMainLooper())
+        timerHandler = handler
+        val runnable = object : Runnable {
+            override fun run() {
+                updateTimerText()
+                handler.postDelayed(this, 250L)
+            }
+        }
+        timerRunnable = runnable
+        updateTimerText()
+        handler.post(runnable)
+    }
+
+    private fun updateTimerText() {
+        val view = timerView ?: return
+        val now = System.currentTimeMillis()
+        var elapsed = now - recordingStartedAtMs - pausedTotalMs
+        if (isPaused && pauseStartedAtMs > 0) {
+            elapsed -= now - pauseStartedAtMs
+        }
+        val totalSeconds = (elapsed.coerceAtLeast(0L)) / 1_000L
+        val minutes = totalSeconds / 60L
+        val seconds = totalSeconds % 60L
+        view.text = String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    }
+
+    private fun stopTimerUpdates() {
+        timerRunnable?.let { timerHandler?.removeCallbacks(it) }
+        timerRunnable = null
+        timerHandler = null
+        timerView = null
+    }
+
+    /**
+     * Recording ended or failed while the capsule stays alive: go back to
+     * the idle capsule (record/folder/settings/close) and idle notification
+     * instead of stopping the service.
+     */
+    private fun returnToIdleCapsule() {
+        stopTimerUpdates()
+        hideFloatingControlsNow()
+        activeSummary = null
+        createNotificationChannel()
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildIdleNotification(),
+                    activeForegroundType,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                startForeground(NOTIFICATION_ID, buildIdleNotification())
+            }
+        } catch (_: Exception) {
+            // Restoring the idle notification is best-effort.
+        }
+        showFloatingControlsNow()
+        RecorderTileService.refresh(this)
     }
 
     /**
@@ -675,7 +928,6 @@ class RecordingService : Service() {
     private fun hideFloatingControlsNow() {
         val view = overlayView ?: return
         overlayView = null
-        overlayParams = null
         isDraggingOverlay = false
         try {
             (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(view)
@@ -686,7 +938,7 @@ class RecordingService : Service() {
 
     private fun stopRecording() {
         val current = engine ?: run {
-            stopSelf()
+            if (!capsuleActive) stopSelf()
             return
         }
         // Blocking joins happen on the engine thread, never on main.
@@ -699,15 +951,20 @@ class RecordingService : Service() {
         engine = null
         activeSummary = null
         unregisterScreenOffReceiver()
-        hideFloatingControls()
-        RecorderTileService.refresh(this)
-        try {
-            stopForeground(STOP_FOREGROUND_REMOVE)
-        } catch (_: Exception) {
-            // Service may already be stopped.
+        stopTimerUpdates()
+        if (capsuleActive) {
+            Handler(Looper.getMainLooper()).post { returnToIdleCapsule() }
+        } else {
+            hideFloatingControls()
+            RecorderTileService.refresh(this)
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            } catch (_: Exception) {
+                // Service may already be stopped.
+            }
+            stopSelf()
         }
         showToast(message)
-        stopSelf()
     }
 
     /** Toasts must be shown from a thread with a Looper: engine callbacks are not. */

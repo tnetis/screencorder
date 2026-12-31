@@ -343,6 +343,11 @@ class ScreenRecorderEngine(
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 2)
                 if (detailed) {
                     setInteger(MediaFormat.KEY_CAPTURE_RATE, frameRate.fps)
+                    // Make the 30/60 FPS choice real: in surface-input mode
+                    // the display feeds frames at its refresh rate (120 Hz on
+                    // some phones), so without this the MP4 ends up with far
+                    // more frames than requested. The encoder drops excess.
+                    setInteger(MediaFormat.KEY_MAX_FPS_TO_ENCODER, frameRate.fps)
                     val encoderName = EncoderCapabilities.findVideoEncoder(codec.mimeType)?.name
                     val mode = preferredBitrateMode(codec.mimeType, encoderName)
                     if (mode != null) {

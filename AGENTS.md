@@ -96,9 +96,10 @@ app/src/main/java/com/screencorder/app/
 │   └── RecordingService.kt          # Foreground service: startForeground ANTES de
 │                                    # getMediaProjection; tipos dinámicos; notificación
 │                                    # Pausar/Reanudar/Detener con resumen; cápsula flotante
-│                                    # previa (círculo rojo → cuenta atrás 3-2-1 → grabar sin
-│                                    # diálogo si la sesión sigue viva; arrastrable con límites;
-│                                    # se oculta antes de grabar: no sale en el video)
+│                                    # estilo HyperOS: reposo (rojo/carpeta/tuerca/✕) y
+│                                    # grabando (parar + cronómetro), visible durante la
+│                                    # grabación si el sistema permite excluirla (si no, se
+│                                    # oculta: nunca sale en el video); arrastrable con límites
 └── ui/
     └── HomeScreen.kt                # Ajustes, controles Grabar/Pausar/Detener y lista
 ```
@@ -288,9 +289,16 @@ esto no se puede verificar aquí):
 - [ ] Fase 5 — firma de releases (§11) y primer tag `v0.2.0`/`v1.0.0`.
 - [x] Opcional: Quick Settings Tile (`TileService`) para grabar sin abrir la app
       (reutiliza el mismo flujo de permisos; el token lo pide la Activity).
-- [x] Opcional: cápsula flotante previa a la grabación (estilo HyperOS: píldora gris
-      `#5F6368` con círculo rojo anillado / carpeta / tuerca hexagonal / ✕; requiere
-      `SYSTEM_ALERT_WINDOW`; se oculta al grabar y es arrastrable con límites).
+- [x] Opcional: cápsula flotante estilo HyperOS (píldora gris `#5F6368`):
+      - En reposo: círculo rojo anillado / carpeta / tuerca hexagonal / ✕.
+      - Grabando: círculo blanco con cuadrado rojo (parar) + cronómetro `mm:ss`
+        (excluye pausas); al parar vuelve sola al estado reposo (mismo servicio).
+      - Se intenta excluir de la captura con la API oculta `SurfaceControl.Transaction.setSkipCapture`
+        (API 33+, vía reflexión con `VMRuntime.setHiddenApiExemptions`; funciona en APK debug
+        y ROMs permisivas). Si el sistema la bloquea, la cápsula se oculta durante la grabación
+        para no salir nunca en el video (fallback garantizado).
+      - Arrastrable con límites; el círculo rojo lanza cuenta atrás 3-2-1 y reutiliza la
+        sesión de `MediaProjection` viva para regrabar sin diálogo del sistema.
 - [ ] Migrar los textos de UI aún "hardcoded" en español a `strings.xml`.
 
 ## 13. Mantenimiento recurrente
