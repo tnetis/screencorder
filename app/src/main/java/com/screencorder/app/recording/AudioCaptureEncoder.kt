@@ -1,5 +1,8 @@
 package com.screencorder.app.recording
 
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioPlaybackCaptureConfiguration
@@ -9,6 +12,7 @@ import android.media.MediaCodecInfo
 import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.MediaRecorder
+import androidx.core.content.ContextCompat
 import com.screencorder.app.data.AudioSourceMode
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -22,6 +26,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * owns it and queues samples until every track format is known.
  */
 class AudioCaptureEncoder(
+    private val appContext: Context,
     private val mediaProjection: MediaProjection,
     private val mode: AudioSourceMode,
     private val bitrateKbps: Int,
@@ -247,6 +252,15 @@ class AudioCaptureEncoder(
     }
 
     private fun buildRecorder(channels: Int): AudioRecord {
+        // The UI asks for RECORD_AUDIO before starting, but it can be revoked
+        // in Settings at any moment: fail loudly instead of building blindly.
+        if (ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.RECORD_AUDIO,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            throw SecurityException("RECORD_AUDIO permission not granted")
+        }
         val channelMask = if (channels == 2) {
             AudioFormat.CHANNEL_IN_STEREO
         } else {

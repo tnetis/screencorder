@@ -139,6 +139,7 @@ class ScreenRecorderEngine(
             if (settings.usesAudio) {
                 try {
                     val audio = AudioCaptureEncoder(
+                        appContext = appContext,
                         mediaProjection = mediaProjection,
                         mode = settings.audioSource,
                         bitrateKbps = settings.audioBitrateKbps,
