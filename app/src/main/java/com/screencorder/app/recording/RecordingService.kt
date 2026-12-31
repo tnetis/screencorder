@@ -282,13 +282,27 @@ class RecordingService : Service() {
      */
     private fun showCapsuleService() {
         createNotificationChannel()
-        activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-        startedAtMs = System.currentTimeMillis()
+        // Idle capsule has no projection token yet: the mediaProjection FGS
+        // type would be rejected on Android 14+. specialUse is the type for
+        // legitimate background work with no other category (declared in the
+        // manifest with its subtype property). Pre-34 has no type checks.
         try {
-            startForeground(NOTIFICATION_ID, buildIdleNotification(), activeForegroundType)
-        } catch (_: Exception) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                activeForegroundType = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                startForeground(
+                    NOTIFICATION_ID,
+                    buildIdleNotification(),
+                    activeForegroundType,
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                startForeground(NOTIFICATION_ID, buildIdleNotification())
+            }
+        } catch (e: Exception) {
+            showToast("No se pudo abrir el control flotante: ${e.message}")
             return
         }
+        startedAtMs = System.currentTimeMillis()
         showFloatingControlsNow()
         RecorderTileService.refresh(this)
     }
@@ -365,8 +379,9 @@ class RecordingService : Service() {
         try {
             windowManager.addView(root, params)
             overlayView = root
-        } catch (_: Exception) {
+        } catch (e: Exception) {
             overlayView = null
+            showToast("No se pudo mostrar la cápsula: ${e.message}")
         }
     }
 

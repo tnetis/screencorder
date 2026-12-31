@@ -34,9 +34,11 @@ Repositorio: **https://github.com/tnetis/screencorder** · Carpeta local:
    `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`,
    `RECORD_AUDIO` (solo si el usuario elige grabar audio; se comprueba igual
    antes de construir el `AudioRecord`) y `POST_NOTIFICATIONS` (Android 13+).
-   `SYSTEM_ALERT_WINDOW` solo habilita el control flotante opcional durante la
-   grabación (acceso especial: lo concede el usuario en Ajustes, nunca se
+   `SYSTEM_ALERT_WINDOW` solo habilita la cápsula flotante opcional antes de grabar (acceso especial: lo concede el usuario en Ajustes, nunca se
    da por hecho; sin él simplemente no hay pastilla flotante).
+   `FOREGROUND_SERVICE_SPECIAL_USE` solo mantiene viva la cápsula en reposo
+   (subtipo `floating_recording_capsule` declarado en el manifest): el tipo
+   `mediaProjection` sería rechazado sin token de proyección.
    Sin permisos amplios de almacenamiento: todo vía `MediaStore` con
    `IS_PENDING` (visible solo al terminar bien).
 3. **`minSdk 29`:** nada de APIs > 29 sin guarda `Build.VERSION`. Ojo a constantes
