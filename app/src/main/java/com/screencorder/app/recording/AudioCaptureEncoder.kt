@@ -60,6 +60,10 @@ class AudioCaptureEncoder(
     private var thread: Thread? = null
     private var outputChannels = 2
 
+    /** CLOCK_MONOTONIC timestamp (µs) of the first captured audio frame. */
+    @Volatile
+    private var baseTimestampUs = 0L
+
     fun start() {
         require(mode != AudioSourceMode.NONE) { "AudioCaptureEncoder with no audio source" }
         check(started.compareAndSet(false, true)) { "AudioCaptureEncoder already started" }
@@ -86,6 +90,7 @@ class AudioCaptureEncoder(
 
             running = true
             audioRecord.startRecording()
+            baseTimestampUs = System.nanoTime() / 1_000L
             thread = Thread({ captureLoop() }, "audio-capture").apply {
                 isDaemon = true
                 start()
@@ -133,6 +138,8 @@ class AudioCaptureEncoder(
         var totalFrames = 0L
         var eosQueued = false
         val discardBuffer = ByteArray(4_096)
+        fun ptsForFrames(frames: Long): Long =
+            baseTimestampUs + frames * 1_000_000L / sampleRate
         try {
             while (running) {
                 if (paused) {
@@ -161,12 +168,12 @@ class AudioCaptureEncoder(
                             -1
                         }
                         if (read < 0) {
-                            val ptsUs = totalFrames * 1_000_000L / sampleRate
+                            val ptsUs = ptsForFrames(totalFrames)
                             queueSafely(encoder, inputIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             eosQueued = true
                             break
                         }
-                        val ptsUs = totalFrames * 1_000_000L / sampleRate
+                        val ptsUs = ptsForFrames(totalFrames)
                         queueSafely(encoder, inputIndex, 0, read, ptsUs, 0)
                         totalFrames += read / (outputChannels * 2)
                     }
@@ -180,7 +187,7 @@ class AudioCaptureEncoder(
                 while (!eosQueued && attempts < 50) {
                     val inputIndex = encoder.dequeueInputBuffer(10_000)
                     if (inputIndex >= 0) {
-                        val ptsUs = totalFrames * 1_000_000L / sampleRate
+                        val ptsUs = ptsForFrames(totalFrames)
                         queueSafely(encoder, inputIndex, 0, 0, ptsUs, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                         eosQueued = true
                     }

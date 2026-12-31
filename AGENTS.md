@@ -82,7 +82,8 @@ app/src/main/java/com/screencorder/app/
 │   │                                # codec/FPS se negocian en el engine probando configure()
 │   │                                # real por candidatos (isFormatSupported es pesimista en MediaTek)
 │   ├── AudioCaptureEncoder.kt       # AudioRecord (interno|mic) → AAC-LC; pausa = descartar
-│   │                                # muestras contando frames (timestamps siguen avanzando)
+│   │                                # muestras contando frames; PTS en CLOCK_MONOTONIC
+│   │                                # (System.nanoTime) para alinear con el video
 │   ├── ScreenRecorderEngine.kt      # VirtualDisplay + MediaCodec(video) + MediaMuxer único;
 │   │                                # cola de muestras hasta tener todos los tracks; pausa =
 │   │                                # soltar/recrear el VirtualDisplay sobre la misma Surface

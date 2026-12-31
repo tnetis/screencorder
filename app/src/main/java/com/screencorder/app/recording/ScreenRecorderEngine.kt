@@ -61,6 +61,7 @@ class ScreenRecorderEngine(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val muxerLock = Any()
     private val pendingSamples = mutableListOf<PendingSample>()
+    private val earlyAudioSamples = mutableListOf<PendingSample>()
 
     private val stopped = AtomicBoolean(false)
     private val finishNotified = AtomicBoolean(false)
@@ -531,7 +532,10 @@ class ScreenRecorderEngine(
 
     private fun onVideoSample(bytes: ByteArray, rawInfo: MediaCodec.BufferInfo) {
         synchronized(muxerLock) {
-            val first = firstVideoPtsUs ?: rawInfo.presentationTimeUs.also { firstVideoPtsUs = it }
+            val first = firstVideoPtsUs ?: rawInfo.presentationTimeUs.also {
+                firstVideoPtsUs = it
+                flushEarlyAudioLocked()
+            }
             var pts = (rawInfo.presentationTimeUs - first).coerceAtLeast(0L)
             if (pts < lastVideoPtsUs) pts = lastVideoPtsUs
             lastVideoPtsUs = pts
@@ -541,10 +545,35 @@ class ScreenRecorderEngine(
 
     private fun onAudioSample(bytes: ByteArray, rawInfo: MediaCodec.BufferInfo) {
         synchronized(muxerLock) {
-            var pts = rawInfo.presentationTimeUs.coerceAtLeast(0L)
-            if (pts < lastAudioPtsUs) pts = lastAudioPtsUs
-            lastAudioPtsUs = pts
-            writeOrQueueLocked(TrackKind.AUDIO, bytes, adjustedInfo(rawInfo, pts))
+            val base = firstVideoPtsUs
+            if (base == null) {
+                // Audio was captured before the first video frame: wait for
+                // the video time origin before deciding the relative PTS.
+                earlyAudioSamples.add(PendingSample(TrackKind.AUDIO, bytes, rawInfo))
+                return
+            }
+            val pts = rawInfo.presentationTimeUs - base
+            if (pts < 0L) return // Audio before video start: drop to keep A/V sync.
+            var adjusted = pts
+            if (adjusted < lastAudioPtsUs) adjusted = lastAudioPtsUs
+            lastAudioPtsUs = adjusted
+            writeOrQueueLocked(TrackKind.AUDIO, bytes, adjustedInfo(rawInfo, adjusted))
+        }
+    }
+
+    /** Aligns buffered pre-video audio with the first video frame. */
+    private fun flushEarlyAudioLocked() {
+        val base = firstVideoPtsUs ?: return
+        val iterator = earlyAudioSamples.iterator()
+        while (iterator.hasNext()) {
+            val sample = iterator.next()
+            val pts = sample.info.presentationTimeUs - base
+            iterator.remove()
+            if (pts < 0L) continue // Before video start: discard.
+            var adjusted = pts
+            if (adjusted < lastAudioPtsUs) adjusted = lastAudioPtsUs
+            lastAudioPtsUs = adjusted
+            writeOrQueueLocked(TrackKind.AUDIO, sample.bytes, adjustedInfo(sample.info, adjusted))
         }
     }
 
