@@ -169,9 +169,15 @@ HomeScreen ──▶ MainActivity (permiso RECORD_AUDIO si toca → createScreen
    permisos de red (`aapt dump permissions`).
 3. **R8 en release:** `release` usa `isMinifyEnabled = true` +
    `isShrinkResources = true`. `HiddenApiBypass` se mantiene íntegra por regla en
-   `proguard-rules.pro` (no quitar). El release se compila en cada push y se sube
-   como artefacto `screencorder-release-<sha>` (sin firmar hasta Fase 5). Cualquier
-   librería nueva que use reflexión necesita su regla `-keep`.
+   `proguard-rules.pro` (no quitar). El release se compila **firmado** en cada push
+   y se sube como artefacto `screencorder-release-<sha>`. Cualquier librería nueva
+   que use reflexión necesita su regla `-keep`.
+   **Firma CI:** el workflow restaura/genera `ci-release.keystore` en la caché de
+   Actions (clave `screencorder-ci-release-keystore-v1`, nunca en el repo) y pasa
+   `RELEASE_STORE_FILE/PASSWORD`, `RELEASE_KEY_ALIAS/PASSWORD` a Gradle; si la
+   caché se pierde se regenera (cambiaría la firma) y sin variables Gradle firma
+   con la clave debug. Para firma definitiva gestionar una keystore propia como
+   secretos de GitHub (requiere permiso de Actions secrets en el token).
 4. Artefactos `screencorder-debug-<sha>` y `screencorder-release-<sha>` (retención
    14 días) → **Actions → artefactos**.
 4. En tags `v*`: job `release` (permiso `contents: write` solo ahí) publica

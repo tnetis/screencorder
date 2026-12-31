@@ -62,12 +62,13 @@ La compilación oficial es remota: cada `push` a `main`, cada *pull request* y
 cada tag `v*` ejecuta `.github/workflows/build.yml`, que:
 
 1. Corre `./gradlew testDebugUnitTest lintDebug assembleDebug` y compila también
-   el **release con R8** (`assembleRelease`, minificado y con recursos reducidos).
+   el **release con R8** (`assembleRelease`, minificado, recursos reducidos y
+   firmado con una keystore de CI cacheada en Actions; el artefacto es instalable).
 2. Verifica que el `AndroidManifest.xml` fusionado y **ambos APK** (debug y
    release) no declaran `INTERNET`, `ACCESS_NETWORK_STATE` ni `ACCESS_WIFI_STATE`
    (falla el build si alguna dependencia los inyecta).
-3. Sube el APK debug y el APK release (sin firmar) como artefactos (pestaña
-   **Actions → artefactos**) para descargarlos.
+3. Sube el APK debug y el **release firmado** como artefactos (pestaña
+   **Actions → artefactos**); el workflow verifica la firma con `apksigner`.
 4. En tags `v*`, publica un GitHub Release con el APK. Mientras no se
    configure una keystore firmada, los APK de release van sin firmar; el
    artefacto debug es instalable tal cual.

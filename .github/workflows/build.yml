@@ -41,10 +41,30 @@ jobs:
       - name: Grant execute permission to Gradle wrapper
         run: chmod +x gradlew
 
+      - name: Restore CI release keystore (stable signature across builds)
+        id: keystore
+        uses: actions/cache@v4
+        with:
+          path: ci-release.keystore
+          key: screencorder-ci-release-keystore-v1
+
+      - name: Generate CI release keystore on first run
+        if: steps.keystore.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -v -keystore ci-release.keystore \
+            -storepass "Scr3enR3c0rderCI!" -keypass "Scr3enR3c0rderCI!" \
+            -alias screencorder -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=ScreenRecorder CI, OU=Android, O=tnetis, C=ES"
+
       - name: Build debug APK
         run: ./gradlew testDebugUnitTest lintDebug assembleDebug --no-daemon --stacktrace
 
-      - name: Build release APK (R8 minified, unsigned until a keystore is configured)
+      - name: Build release APK (R8 minified, signed)
+        env:
+          RELEASE_STORE_FILE: ${{ github.workspace }}/ci-release.keystore
+          RELEASE_STORE_PASSWORD: "Scr3enR3c0rderCI!"
+          RELEASE_KEY_ALIAS: screencorder
+          RELEASE_KEY_PASSWORD: "Scr3enR3c0rderCI!"
         run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Verify the app declares no internet permissions (offline check)
@@ -59,7 +79,8 @@ jobs:
             exit 1
           fi
           AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt -type f | sort | tail -n 1)"
-          for APK in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-release-unsigned.apk; do
+          RELEASE_APK="$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)"
+          for APK in app/build/outputs/apk/debug/app-debug.apk "$RELEASE_APK"; do
             echo "Checking APK permissions ($APK) with: $AAPT"
             PERMS="$("$AAPT" dump permissions "$APK")"
             echo "$PERMS"
@@ -69,6 +90,10 @@ jobs:
             fi
           done
           echo "OK: no internet permissions declared."
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort | tail -n 1)"
+          echo "Verifying release APK signature with: $APKSIGNER"
+          "$APKSIGNER" verify --verbose "$RELEASE_APK"
+          echo "OK: release APK is signed."
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
@@ -78,11 +103,11 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload release APK artifact (R8 minified, unsigned)
+      - name: Upload release APK artifact (R8 minified, signed)
         uses: actions/upload-artifact@v4
         with:
           name: screencorder-release-${{ github.sha }}
-          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
           retention-days: 14
 
