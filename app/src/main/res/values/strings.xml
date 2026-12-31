@@ -1,4 +1,9 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">ScreenRecorder</string>
-    <string name="phase1_placeholder">Fase 1: esqueleto del proyecto (sin grabación todavía)</string>
+    <string name="notification_channel_name">Grabación de pantalla</string>
+    <string name="notification_channel_description">Grabación en curso (video y audio opcionales)</string>
+    <string name="notification_recording_title">Grabando pantalla</string>
+    <string name="notification_recording_text">Guardando en Movies/ScreenRecorder</string>
+    <string name="notification_stop">Detener</string>
+    <string name="recording_saved_toast">Grabación guardada en Movies/ScreenRecorder</string>
 </resources>

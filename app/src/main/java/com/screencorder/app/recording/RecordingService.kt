@@ -1,0 +1,277 @@
+package com.screencorder.app.recording
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import android.os.Build
+import android.os.IBinder
+import android.widget.Toast
+import androidx.core.app.NotificationCompat
+import com.screencorder.app.R
+import com.screencorder.app.data.AudioSourceMode
+import com.screencorder.app.data.FrameRate
+import com.screencorder.app.data.RecordingSettings
+import com.screencorder.app.data.ResolutionMode
+import com.screencorder.app.data.VideoCodec
+
+/**
+ * Foreground service that owns the recording engine.
+ *
+ * Android 14+ contract implemented here:
+ *  - `startForeground()` is called **before** `getMediaProjection(...)`.
+ *  - The foreground-service type is dynamic: `mediaProjection` alone, or
+ *    `mediaProjection | microphone` when audio is being captured.
+ *  - The one-time `MediaProjection` token obtained by the activity is
+ *    consumed exactly once; every new recording asks for consent again.
+ */
+class RecordingService : Service() {
+
+    private var engine: ScreenRecorderEngine? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopRecording()
+                return START_NOT_STICKY
+            }
+            ACTION_START, null -> {
+                if (engine != null) return START_STICKY
+                startRecording(intent)
+                return START_STICKY
+            }
+            else -> return START_NOT_STICKY
+        }
+    }
+
+    override fun onDestroy() {
+        isRecording = false
+        try {
+            engine?.stop()
+        } catch (_: Exception) {
+            // Teardown errors must never crash the system killing us.
+        }
+        engine = null
+        super.onDestroy()
+    }
+
+    private fun startRecording(intent: Intent?) {
+        val settings = settingsFromIntent(intent)
+        @Suppress("DEPRECATION")
+        val resultData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
+        val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, RESULT_CANCELED_FALLBACK)
+            ?: RESULT_CANCELED_FALLBACK
+        if (resultData == null) {
+            stopSelf()
+            return
+        }
+
+        createNotificationChannel()
+
+        // Must run before getMediaProjection() on Android 14+.
+        val foregroundType = if (settings.usesAudio) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION or
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+        }
+        startForeground(
+            NOTIFICATION_ID,
+            buildNotification(System.currentTimeMillis()),
+            foregroundType,
+        )
+
+        val manager = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        val mediaProjection: MediaProjection = try {
+            manager.getMediaProjection(resultCode, resultData)
+        } catch (e: Exception) {
+            finishWithError("No se pudo iniciar la captura: ${e.message}")
+            return
+        }
+
+        val recorder = ScreenRecorderEngine(
+            context = this,
+            requestedSettings = settings,
+            mediaProjection = mediaProjection,
+            listener = object : ScreenRecorderEngine.Listener {
+                override fun onStarted() {
+                    isRecording = true
+                }
+
+                override fun onFinished(uri: android.net.Uri) {
+                    isRecording = false
+                    engine = null
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                    stopSelf()
+                    showToast(getString(R.string.recording_saved_toast))
+                }
+
+                override fun onError(message: String, cause: Throwable?) {
+                    finishWithError(message)
+                }
+
+                override fun onWarning(message: String) {
+                    showToast(message)
+                }
+            },
+        )
+        engine = recorder
+        try {
+            recorder.start()
+        } catch (e: Exception) {
+            engine = null
+            finishWithError("No se pudo grabar: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    private fun stopRecording() {
+        val current = engine ?: run {
+            stopSelf()
+            return
+        }
+        // Blocking joins happen on the engine thread, never on main.
+        Thread { current.stop() }.start()
+    }
+
+    private fun finishWithError(message: String) {
+        isRecording = false
+        engine = null
+        try {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        } catch (_: Exception) {
+            // Service may already be stopped.
+        }
+        showToast(message)
+        stopSelf()
+    }
+
+    /** Toasts must be shown from a thread with a Looper: engine callbacks are not. */
+    private fun showToast(message: String) {
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+        val channel = NotificationChannel(
+            CHANNEL_ID,
+            getString(R.string.notification_channel_name),
+            NotificationManager.IMPORTANCE_LOW,
+        ).apply {
+            description = getString(R.string.notification_channel_description)
+            setShowBadge(false)
+        }
+        manager.createNotificationChannel(channel)
+    }
+
+    private fun buildNotification(startedAtMs: Long): Notification {
+        val stopIntent = Intent(this, RecordingService::class.java).setAction(ACTION_STOP)
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            REQUEST_STOP,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_record)
+            .setContentTitle(getString(R.string.notification_recording_title))
+            .setContentText(getString(R.string.notification_recording_text))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(true)
+            .setWhen(startedAtMs)
+            .setUsesChronometer(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .addAction(0, getString(R.string.notification_stop), stopPendingIntent)
+            .build()
+    }
+
+    companion object {
+        const val ACTION_START = "com.screencorder.app.recording.START"
+        const val ACTION_STOP = "com.screencorder.app.recording.STOP"
+
+        private const val EXTRA_RESULT_CODE = "result_code"
+        private const val EXTRA_RESULT_DATA = "result_data"
+        private const val EXTRA_FRAME_RATE = "frame_rate"
+        private const val EXTRA_VIDEO_BITRATE = "video_bitrate_mbps"
+        private const val EXTRA_RESOLUTION = "resolution"
+        private const val EXTRA_CODEC = "codec"
+        private const val EXTRA_AUDIO_SOURCE = "audio_source"
+        private const val EXTRA_AUDIO_BITRATE = "audio_bitrate_kbps"
+
+        private const val RESULT_CANCELED_FALLBACK = 0 // Activity.RESULT_CANCELED
+        private const val CHANNEL_ID = "recording"
+        private const val NOTIFICATION_ID = 1001
+        private const val REQUEST_STOP = 1
+
+        /** Set while a recording is alive; polled by the simple Phase-2 UI. */
+        @Volatile
+        var isRecording: Boolean = false
+
+        fun putRecordingRequest(
+            intent: Intent,
+            resultCode: Int,
+            resultData: Intent,
+            settings: RecordingSettings,
+        ) {
+            val s = settings.sanitized()
+            intent.putExtra(EXTRA_RESULT_CODE, resultCode)
+            intent.putExtra(EXTRA_RESULT_DATA, resultData)
+            intent.putExtra(EXTRA_FRAME_RATE, s.frameRate.name)
+            intent.putExtra(EXTRA_VIDEO_BITRATE, s.videoBitrateMbps)
+            intent.putExtra(EXTRA_RESOLUTION, s.resolution.name)
+            intent.putExtra(EXTRA_CODEC, s.codec.name)
+            intent.putExtra(EXTRA_AUDIO_SOURCE, s.audioSource.name)
+            intent.putExtra(EXTRA_AUDIO_BITRATE, s.audioBitrateKbps)
+        }
+
+        private fun settingsFromIntent(intent: Intent?): RecordingSettings {
+            if (intent == null) return RecordingSettings.DEFAULT
+            fun frameRate(): FrameRate = try {
+                FrameRate.valueOf(intent.getStringExtra(EXTRA_FRAME_RATE) ?: "")
+            } catch (_: Exception) {
+                FrameRate.FPS_30
+            }
+            fun resolution(): ResolutionMode = try {
+                ResolutionMode.valueOf(intent.getStringExtra(EXTRA_RESOLUTION) ?: "")
+            } catch (_: Exception) {
+                ResolutionMode.FULL_HD
+            }
+            fun codec(): VideoCodec = try {
+                VideoCodec.valueOf(intent.getStringExtra(EXTRA_CODEC) ?: "")
+            } catch (_: Exception) {
+                VideoCodec.AVC
+            }
+            fun audioSource(): AudioSourceMode = try {
+                AudioSourceMode.valueOf(intent.getStringExtra(EXTRA_AUDIO_SOURCE) ?: "")
+            } catch (_: Exception) {
+                AudioSourceMode.NONE
+            }
+            return RecordingSettings(
+                frameRate = frameRate(),
+                videoBitrateMbps = intent.getIntExtra(
+                    EXTRA_VIDEO_BITRATE,
+                    RecordingSettings.DEFAULT_VIDEO_BITRATE_MBPS,
+                ),
+                resolution = resolution(),
+                codec = codec(),
+                audioSource = audioSource(),
+                audioBitrateKbps = intent.getIntExtra(
+                    EXTRA_AUDIO_BITRATE,
+                    RecordingSettings.DEFAULT_AUDIO_BITRATE_KBPS,
+                ),
+            ).sanitized()
+        }
+    }
+}

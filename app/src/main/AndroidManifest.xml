@@ -38,6 +38,11 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".recording.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
+
     </application>
 
 </manifest>

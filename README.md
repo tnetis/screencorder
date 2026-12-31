@@ -4,20 +4,30 @@ Grabadora de pantalla **100 % sin internet**: sin permisos de red, sin analític
 sin cuentas y sin descargas en tiempo de ejecución. Todo se graba y se guarda
 localmente en el dispositivo.
 
-> Estado: **Fase 1** — esqueleto del proyecto Android + CI en GitHub Actions.
-> La grabación real (motor `MediaProjection`/`MediaCodec`, ajustes de FPS/bitrate
-> y audio) se implementa en las fases siguientes.
+> Estado: **Fase 2** — motor de grabación funcional (`MediaProjection` +
+> `MediaCodec` + `MediaMuxer`), servicio en primer plano con notificación y
+> ajustes persistentes. Compilación solo mediante GitHub Actions.
 
-## Funciones previstas
+## Funciones
 
 - Grabación de pantalla a **30 o 60 FPS** con **bitrate configurable** para
-  grabar a buena calidad (presets y peso estimado en MB/min).
+  grabar a buena calidad (presets y peso estimado en MB/min). El hardware se
+  consulta antes de grabar y, si el teléfono no soporta 60 FPS o H.265, se
+  degrada a 30 FPS / H.264.
 - Resolución nativa o escalada (720p / 1080p / nativa) y códec H.264 o H.265
   según el soporte del hardware.
 - Audio opcional, excluyente: **sin audio**, **solo audio del teléfono**
-  (audio interno vía `AudioPlaybackCapture`, Android 10+) o **solo micrófono**.
+  (audio interno vía `AudioPlaybackCapture`, Android 10+; algunas apps
+  bloquean la captura de su audio y se graban en silencio) o **solo micrófono**.
+  La pista de audio se codifica en AAC y se sincroniza en el mismo MP4.
 - Guardado local en `Movies/ScreenRecorder` con `MediaStore` (sin permisos
-  amplios de almacenamiento) y notificación persistente para pausar/detener.
+  amplios de almacenamiento; la entrada permanece oculta hasta que el archivo
+  está completo) y notificación persistente con botón **Detener**.
+
+Limitaciones conocidas de esta fase: al rotar el dispositivo (o al cambiar el
+tamaño en la captura de una sola app de Android 15+) la grabación se detiene
+de forma limpia y el archivo queda guardado; basta con volver a grabar. La
+pausa/reanudación llega en una fase posterior.
 
 ## Requisitos
 
