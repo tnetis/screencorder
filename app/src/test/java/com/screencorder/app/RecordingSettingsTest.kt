@@ -33,11 +33,11 @@ class RecordingSettingsTest {
             audioBitrateKbps = 128,
         )
         assertEquals(
-            "610×1280 · 60 FPS · H.265 · 24 Mbps · Audio del teléfono · 128 kbps",
+            "610×1280 · 60 FPS · H.265 · 24 Mbps · Phone audio · 128 kbps",
             settings.summaryLine(610, 1280),
         )
         assertEquals(
-            "610×1280 · 60 FPS · H.265 · 24 Mbps · Sin audio",
+            "610×1280 · 60 FPS · H.265 · 24 Mbps · No audio",
             settings.copy(audioSource = AudioSourceMode.NONE).summaryLine(610, 1280),
         )
     }

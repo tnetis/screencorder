@@ -167,7 +167,7 @@ class ScreenRecorderEngine(
                     // Degrade to video-only instead of losing the recording.
                     requiredAudio = false
                     synchronized(muxerLock) { maybeStartMuxerLocked() }
-                    listener.onWarning("Audio no disponible: ${e.message ?: e.javaClass.simpleName}")
+                    listener.onWarning("Audio unavailable: ${e.message ?: e.javaClass.simpleName}")
                 }
             }
 
@@ -196,7 +196,7 @@ class ScreenRecorderEngine(
             settings.frameRate != requestedSanitized.frameRate
         ) {
             listener.onWarning(
-                "Ajustado al hardware: ${settings.codec.label} a ${settings.frameRate.fps} FPS",
+                "Adjusted to hardware: ${settings.codec.label} at ${settings.frameRate.fps} FPS",
             )
         }
         listener.onStarted()
@@ -231,7 +231,7 @@ class ScreenRecorderEngine(
                 mainHandler,
             )
         } catch (e: Exception) {
-            listener.onWarning("No se pudo reanudar: ${e.message ?: e.javaClass.simpleName}")
+            listener.onWarning("Could not resume: ${e.message ?: e.javaClass.simpleName}")
             return
         }
         audioEncoder?.setPaused(false)
@@ -298,7 +298,7 @@ class ScreenRecorderEngine(
             if (successUri != null) {
                 listener.onFinished(successUri)
             } else {
-                listener.onError("La grabación terminó vacía o fue cancelada")
+                listener.onError("Recording ended empty or was cancelled")
             }
         }
     }
@@ -494,7 +494,7 @@ class ScreenRecorderEngine(
         requiredAudio = false
         synchronized(muxerLock) { maybeStartMuxerLocked() }
         if (wasRequired && running) {
-            listener.onWarning("Audio detenido: ${error.message ?: error.javaClass.simpleName}")
+            listener.onWarning("Audio stopped: ${error.message ?: error.javaClass.simpleName}")
         }
     }
 

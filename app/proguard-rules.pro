@@ -1,2 +1,3 @@
-# ScreenRecorder keeps minify disabled in Phase 1 (release build).
-# Add keep rules here in later phases if enabled.
+# HiddenApiBypass reaches ART internals through Unsafe and is not meant to be
+# shrunk/renamed; keep it intact in minified release builds.
+-keep class org.lsposed.hiddenapibypass.** { *; }

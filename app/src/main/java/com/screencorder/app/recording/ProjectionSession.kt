@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicReference
  * the floating capsule start further recordings with just a 3-second
  * countdown (no dialog, no app UI). It is released explicitly when the
  * user closes the capsule (✕) or when the system stops the projection
- * (status-bar chip "Detener transmisión"), after which the next recording
+ * (status-bar chip "Stop sharing"), after which the next recording
  * asks for consent again.
  */
 object ProjectionSession {

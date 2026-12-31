@@ -263,7 +263,7 @@ class RecordingService : Service() {
             val obtained: MediaProjection? = try {
                 manager.getMediaProjection(resultCode, resultData ?: return)
             } catch (e: Exception) {
-                finishWithError("No se pudo iniciar la captura: ${e.message}")
+                finishWithError("Could not start capture: ${e.message}")
                 return
             }
             if (obtained != null) {
@@ -272,7 +272,7 @@ class RecordingService : Service() {
             obtained
         }
         if (mediaProjection == null) {
-            finishWithError("No se pudo iniciar la captura: token no válido")
+            finishWithError("Could not start capture: invalid token")
             return
         }
 
@@ -314,7 +314,7 @@ class RecordingService : Service() {
                     }
                     showToast(
                         if (summary != null) {
-                            "Grabación guardada\n$summary"
+                            "Recording saved\n$summary"
                         } else {
                             getString(R.string.recording_saved_toast)
                         },
@@ -359,7 +359,7 @@ class RecordingService : Service() {
             registerScreenOffReceiverIfNeeded(settings)
         } catch (e: Exception) {
             engine = null
-            finishWithError("No se pudo grabar: ${e.message ?: e.javaClass.simpleName}")
+            finishWithError("Could not record: ${e.message ?: e.javaClass.simpleName}")
         }
     }
 
@@ -444,7 +444,7 @@ class RecordingService : Service() {
                     startForeground(NOTIFICATION_ID, buildIdleNotification())
                 }
             } catch (e: Exception) {
-                showToast("No se pudo abrir el control flotante: ${e.message}")
+                showToast("Could not open floating controls: ${e.message}")
                 return
             }
             try {
@@ -494,14 +494,14 @@ class RecordingService : Service() {
                     activeForegroundType,
                 )
             } catch (e: Exception) {
-                showToast("No se pudo abrir el control flotante: ${e.message}")
+                showToast("Could not open floating controls: ${e.message}")
             }
         } else {
             try {
                 @Suppress("DEPRECATION")
                 startForeground(NOTIFICATION_ID, buildIdleNotification())
             } catch (e: Exception) {
-                showToast("No se pudo abrir el control flotante: ${e.message}")
+                showToast("Could not open floating controls: ${e.message}")
             }
         }
     }
@@ -540,7 +540,7 @@ class RecordingService : Service() {
                 setOnTouchListener(overlayDragListener)
             }
 
-        val recordButton = pillButton(R.drawable.ic_floating_record, "Grabar") {
+        val recordButton = pillButton(R.drawable.ic_floating_record, "Record") {
             onCapsuleRecordTap()
         }
         recordButton.scaleType = ImageView.ScaleType.FIT_CENTER
@@ -549,17 +549,17 @@ class RecordingService : Service() {
             marginStart = px(3)
             marginEnd = px(3)
         }
-        val folderButton = pillButton(R.drawable.ic_floating_folder, "Grabaciones") {
+        val folderButton = pillButton(R.drawable.ic_floating_folder, "Recordings") {
             openRecordingsFolder()
         }
-        val settingsButton = pillButton(R.drawable.ic_floating_settings, "Ajustes") {
+        val settingsButton = pillButton(R.drawable.ic_floating_settings, "Settings") {
             startActivity(
                 Intent(this, MainActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 },
             )
         }
-        val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar control") {
+        val closeButton = pillButton(R.drawable.ic_floating_close, "Hide controls") {
             capsuleActive = false
             isCapsuleActive = false
             ProjectionSession.release()
@@ -619,7 +619,7 @@ class RecordingService : Service() {
             true
         } catch (e: Exception) {
             overlayView = null
-            showToast("No se pudo mostrar la cápsula: ${e.message}")
+            showToast("Could not show capsule: ${e.message}")
             false
         }
     }
@@ -649,7 +649,7 @@ class RecordingService : Service() {
         }
         val stopButton = ImageView(this).apply {
             setImageResource(R.drawable.ic_capsule_stop)
-            contentDescription = "Detener grabación"
+            contentDescription = "Stop recording"
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = null
             layoutParams = LinearLayout.LayoutParams(px(46), px(46))
@@ -958,7 +958,7 @@ class RecordingService : Service() {
         try {
             startActivity(intent)
         } catch (_: Exception) {
-            showToast("Sin app de galería disponible")
+            showToast("No gallery app available")
         }
     }
 
@@ -979,7 +979,7 @@ class RecordingService : Service() {
             try {
                 startActivity(intent)
             } catch (_: Exception) {
-                showToast("No se pudo abrir el permiso de grabación")
+                showToast("Could not open capture consent")
             }
         }
     }

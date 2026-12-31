@@ -69,7 +69,7 @@ class ConsentActivity : ComponentActivity() {
             RecordingService.putRecordingRequest(intent, result.resultCode, data, settings)
             ContextCompat.startForegroundService(this, intent)
         } else {
-            Toast.makeText(this, "Grabación cancelada: permiso denegado", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Recording cancelled: permission denied", Toast.LENGTH_LONG).show()
             restoreCapsuleIfAvailable()
         }
         finish()
@@ -87,7 +87,7 @@ class ConsentActivity : ComponentActivity() {
         } else {
             Toast.makeText(
                 this,
-                "Se necesita el permiso de audio para grabar con sonido",
+                "Audio permission is required to record sound",
                 Toast.LENGTH_LONG,
             ).show()
             restoreCapsuleIfAvailable()

@@ -116,7 +116,7 @@ fun HomeScreen(
                     if (isRecording) {
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "Los cambios se aplican a la próxima grabación",
+                            text = "Changes apply to the next recording",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -136,7 +136,7 @@ fun HomeScreen(
                             modifier = Modifier.size(20.dp),
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Grabar pantalla")
+                        Text("Record screen")
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Row(modifier = Modifier.fillMaxWidth()) {
@@ -158,7 +158,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(20.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text(if (isPaused) "Reanudar" else "Pausar")
+                            Text(if (isPaused) "Resume" else "Pause")
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                         OutlinedButton(
@@ -173,7 +173,7 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp),
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Detener")
+                            Text("Stop")
                         }
                     }
                 }
@@ -189,7 +189,7 @@ fun HomeScreen(
         ) {
         Icon(
             painter = painterResource(R.drawable.ic_arrow_back),
-            contentDescription = "Atrás",
+            contentDescription = "Back",
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .clickable { onBack() }
@@ -197,7 +197,7 @@ fun HomeScreen(
                 .size(24.dp),
         )
         Text(
-            text = "Grabadora de pantalla",
+            text = "Screen recorder",
             style = MaterialTheme.typography.headlineLarge,
         )
         Spacer(modifier = Modifier.height(4.dp))
@@ -211,9 +211,9 @@ fun HomeScreen(
         ) {
             Text(
                 text = when {
-                    isRecording && isPaused -> "Grabación en pausa"
-                    isRecording -> "Grabando…"
-                    else -> "Listo para grabar"
+                    isRecording && isPaused -> "Recording paused"
+                    isRecording -> "Recording…"
+                    else -> "Ready to record"
                 },
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -227,12 +227,12 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
-        SectionHeader("Parámetros de grabación")
+        SectionHeader("Recording settings")
 
         SettingRow(
             iconRes = R.drawable.ic_param_resolution,
-            title = "Resolución",
-            description = "Videos con mayor resolución se ven más nítidos",
+            title = "Resolution",
+            description = "Higher resolution looks sharper",
             value = resolutionSize(settings.resolution),
             options = ResolutionMode.entries,
             selected = settings.resolution,
@@ -241,8 +241,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_quality,
-            title = "Calidad de video",
-            description = "Mayor calidad significa archivos más pesados",
+            title = "Video quality",
+            description = "Higher quality means larger files",
             value = "${settings.videoBitrateMbps} Mbps",
             options = RecordingSettings.VIDEO_BITRATE_PRESETS_MBPS,
             selected = settings.videoBitrateMbps,
@@ -251,8 +251,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_codec,
-            title = "Códec de video",
-            description = "H.265 ocupa menos con igual calidad; H.264 es más compatible",
+            title = "Video codec",
+            description = "H.265 saves space at the same quality; H.264 is more compatible",
             value = settings.codec.label,
             options = VideoCodec.entries,
             selected = settings.codec,
@@ -261,8 +261,8 @@ fun HomeScreen(
         )
         SettingRow(
             iconRes = R.drawable.ic_param_sound,
-            title = "Fuente del sonido",
-            description = "Sonidos del sistema o micrófono",
+            title = "Audio source",
+            description = "System sounds or microphone",
             value = settings.audioSource.label,
             options = AudioSourceMode.entries,
             selected = settings.audioSource,
@@ -273,8 +273,8 @@ fun HomeScreen(
         if (settings.usesAudio) {
             SettingRow(
                 iconRes = R.drawable.ic_param_audio_quality,
-                title = "Calidad de audio",
-                description = "Mayor calidad significa archivos más pesados",
+                title = "Audio quality",
+                description = "Higher quality means larger files",
                 value = "${settings.audioBitrateKbps} kbps",
                 options = RecordingSettings.AUDIO_BITRATE_PRESETS_KBPS,
                 selected = settings.audioBitrateKbps,
@@ -284,7 +284,7 @@ fun HomeScreen(
         }
         if (settings.audioSource == AudioSourceMode.INTERNAL) {
             Text(
-                text = "Algunas apps bloquean la captura de su audio; en ese caso esa app se grabará en silencio.",
+                text = "Some apps block their audio from being captured; that app will be recorded in silence.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = 4.dp),
@@ -292,8 +292,8 @@ fun HomeScreen(
         }
         SettingRow(
             iconRes = R.drawable.ic_param_framerate,
-            title = "Tasa de fotogramas",
-            description = "Una tasa de fotogramas más alta reduce el desenfoque del movimiento",
+            title = "Frame rate",
+            description = "A higher frame rate reduces motion blur",
             value = "${settings.frameRate.fps} fps",
             options = FrameRate.entries,
             selected = settings.frameRate,
@@ -302,9 +302,9 @@ fun HomeScreen(
         )
 
         Text(
-            text = "Tamaño estimado: " +
+            text = "Estimated size: " +
                 String.format(Locale.US, "%.1f", settings.estimatedMegabytesPerMinute()) +
-                " MB por minuto",
+                " MB per minute",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(vertical = 4.dp),
@@ -313,18 +313,18 @@ fun HomeScreen(
         Spacer(modifier = Modifier.height(12.dp))
         HorizontalDivider()
         Spacer(modifier = Modifier.height(12.dp))
-        SectionHeader("Opciones de grabación")
+        SectionHeader("Recording options")
         SwitchRow(
             iconRes = R.drawable.ic_param_lock,
-            title = "Bloquear la pantalla para finalizar",
-            description = "Terminar la grabación y guardarla al bloquear la pantalla",
+            title = "Lock screen to finish",
+            description = "Stop recording and save it when the screen is locked",
             checked = settings.stopOnScreenOff,
             onCheckedChange = { onSettingsChange(settings.copy(stopOnScreenOff = it)) },
         )
         SwitchRow(
             iconRes = R.drawable.ic_param_floating,
-            title = "Mostrar control flotante",
-            description = "Cápsula para grabar sin abrir la app (se oculta al grabar para no salir en el video)",
+            title = "Show floating controls",
+            description = "Capsule for quick recording (requires overlay permission)",
             checked = settings.showFloatingControls,
             onCheckedChange = { enabled ->
                 onSettingsChange(settings.copy(showFloatingControls = enabled))
@@ -363,17 +363,17 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(24.dp))
-        SectionTitle("Mis grabaciones")
+        SectionTitle("My recordings")
         OutlinedButton(
             onClick = onRefreshRecordings,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Actualizar lista")
+            Text("Refresh list")
         }
         if (recordings.isEmpty()) {
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Todavía no hay grabaciones guardadas.",
+                text = "No recordings yet.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -393,9 +393,9 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = { onPlay(item) }) { Text("Reproducir") }
-                    TextButton(onClick = { onShare(item) }) { Text("Compartir") }
-                    TextButton(onClick = { onDelete(item) }) { Text("Borrar") }
+                    TextButton(onClick = { onPlay(item) }) { Text("Play") }
+                    TextButton(onClick = { onShare(item) }) { Text("Share") }
+                    TextButton(onClick = { onDelete(item) }) { Text("Delete") }
                 }
             }
         }

@@ -167,8 +167,13 @@ HomeScreen ──▶ MainActivity (permiso RECORD_AUDIO si toca → createScreen
 1. `./gradlew testDebugUnitTest lintDebug assembleDebug`
 2. **Offline check**: falla si el manifest fusionado o el APK declaran
    permisos de red (`aapt dump permissions`).
-3. Artefacto `screencorder-debug-<sha>` (retención 14 días) → **Actions →
-   artefactos** para instalar en el teléfono sin compilar nada.
+3. **R8 en release:** `release` usa `isMinifyEnabled = true` +
+   `isShrinkResources = true`. `HiddenApiBypass` se mantiene íntegra por regla en
+   `proguard-rules.pro` (no quitar). El release se compila en cada push y se sube
+   como artefacto `screencorder-release-<sha>` (sin firmar hasta Fase 5). Cualquier
+   librería nueva que use reflexión necesita su regla `-keep`.
+4. Artefactos `screencorder-debug-<sha>` y `screencorder-release-<sha>` (retención
+   14 días) → **Actions → artefactos**.
 4. En tags `v*`: job `release` (permiso `contents: write` solo ahí) publica
    GitHub Release con el APK. Hoy va **sin firmar**; firma con keystore es
    tarea futura (§10).
@@ -212,6 +217,7 @@ resincroniza vía *pack*. Pasos:
 ## 7. Estilo y convenciones de código
 
 - Kotlin, estilo oficial (`kotlin.code.style=official` ya está en `gradle.properties`).
+- **Idioma:** toda la interfaz está solo en **inglés** (recursos y textos en código).
 - **Tema oscuro forzado** (`darkColorScheme()` + `SystemBarStyle.dark`): la app se ve como la página de ajustes del sistema aunque el teléfono esté en modo claro. No cambiar a seguir el sistema sin pedirlo.
 - **Iconos (sistema propio, inspirado en Apple HIG «Icons»):** rejilla de 24 dp, trazo único de ~1,8–2 dp con extremos redondeados, mismo nivel de detalle y peso óptico en todos; metáforas familiares y directas (esquinas = resolución, velocímetro = calidad, `</>` = códec, altavoz = fuente de sonido, ondas = calidad de audio, fotograma = FPS, candado/PiP = opciones). Relleno solo en símbolos consolidados (grabar/detener/reproducir). Son vectoriales (`res/drawable/ic_param_*.xml`, `ic_floating_*.xml`). Junto a texto son decorativos (`contentDescription = null`); los controles que van **solo** con icono (pastilla flotante, flecha atrás) llevan descripción accesible. Nada de texto dentro de un icono salvo que sea esencial.
 - Commits convencionales en inglés: `feat:`, `fix:`, `chore:`… Un cambio = un commit.

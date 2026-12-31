@@ -84,7 +84,7 @@ class MainActivity : ComponentActivity() {
             try {
                 context.startActivity(intent)
             } catch (e: Exception) {
-                message = "No hay una app para reproducir videos: ${e.message}"
+                message = "No video player available: ${e.message}"
             }
         }
 
@@ -95,9 +95,9 @@ class MainActivity : ComponentActivity() {
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             try {
-                context.startActivity(Intent.createChooser(intent, "Compartir grabación"))
+                context.startActivity(Intent.createChooser(intent, "Share recording"))
             } catch (e: Exception) {
-                message = "No se pudo compartir: ${e.message}"
+                message = "Could not share: ${e.message}"
             }
         }
 
@@ -113,7 +113,7 @@ class MainActivity : ComponentActivity() {
                 ContextCompat.startForegroundService(context, intent)
                 message = null
             } else {
-                message = "Grabación cancelada: permiso denegado"
+                message = "Recording cancelled: permission denied"
             }
         }
 
@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
             if (granted) {
                 projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
             } else {
-                message = "Se necesita el permiso de audio para grabar con sonido"
+                message = "Audio permission is required to record sound"
             }
         }
 

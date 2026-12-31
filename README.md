@@ -4,6 +4,8 @@ Grabadora de pantalla **100 % sin internet**: sin permisos de red, sin analític
 sin cuentas y sin descargas en tiempo de ejecución. Todo se graba y se guarda
 localmente en el dispositivo.
 
+La interfaz de la app está **solo en inglés** (recursos y textos en código).
+
 > Estado: **Fase 3** — grabación completa con pausa/reanudar, lista de
 > grabaciones locales (reproducir, compartir, borrar) y ajustes persistentes.
 > Compilación solo mediante GitHub Actions. Ver [AGENTS.md](AGENTS.md) para
@@ -59,12 +61,13 @@ localmente en el dispositivo.
 La compilación oficial es remota: cada `push` a `main`, cada *pull request* y
 cada tag `v*` ejecuta `.github/workflows/build.yml`, que:
 
-1. Corre `./gradlew testDebugUnitTest lintDebug assembleDebug`.
-2. Verifica que el `AndroidManifest.xml` fusionado y el APK **no** declaran
-   `INTERNET`, `ACCESS_NETWORK_STATE` ni `ACCESS_WIFI_STATE` (falla el build
-   si alguna dependencia los inyecta).
-3. Sube el APK debug como artefacto (pestaña **Actions → artefactos**) para
-   descargarlo e instalarlo directamente.
+1. Corre `./gradlew testDebugUnitTest lintDebug assembleDebug` y compila también
+   el **release con R8** (`assembleRelease`, minificado y con recursos reducidos).
+2. Verifica que el `AndroidManifest.xml` fusionado y **ambos APK** (debug y
+   release) no declaran `INTERNET`, `ACCESS_NETWORK_STATE` ni `ACCESS_WIFI_STATE`
+   (falla el build si alguna dependencia los inyecta).
+3. Sube el APK debug y el APK release (sin firmar) como artefactos (pestaña
+   **Actions → artefactos**) para descargarlos.
 4. En tags `v*`, publica un GitHub Release con el APK. Mientras no se
    configure una keystore firmada, los APK de release van sin firmar; el
    artefacto debug es instalable tal cual.

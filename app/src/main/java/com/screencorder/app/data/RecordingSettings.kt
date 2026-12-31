@@ -8,7 +8,7 @@ enum class FrameRate(val fps: Int, val label: String) {
 
 /** Capture size relative to the device screen. */
 enum class ResolutionMode(val label: String, val maxWidth: Int, val maxHeight: Int) {
-    NATIVE("Nativa", Int.MAX_VALUE, Int.MAX_VALUE),
+    NATIVE("Native", Int.MAX_VALUE, Int.MAX_VALUE),
     FULL_HD("1080p", 1920, 1080),
     HD("720p", 1280, 720),
 }
@@ -21,9 +21,9 @@ enum class VideoCodec(val mimeType: String, val label: String) {
 
 /** Which audio source (if any) is recorded alongside the video. */
 enum class AudioSourceMode(val label: String) {
-    NONE("Sin audio"),
-    INTERNAL("Audio del teléfono"),
-    MICROPHONE("Micrófono"),
+    NONE("No audio"),
+    INTERNAL("Phone audio"),
+    MICROPHONE("Microphone"),
 }
 
 /**
@@ -55,7 +55,7 @@ data class RecordingSettings(
         val audio = if (s.usesAudio) {
             "${s.audioSource.label} · ${s.audioBitrateKbps} kbps"
         } else {
-            "Sin audio"
+            "No audio"
         }
         return "${width}×${height} · ${s.frameRate.fps} FPS · ${s.codec.label} · " +
             "${s.videoBitrateMbps} Mbps · $audio"

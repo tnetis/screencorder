@@ -13,7 +13,7 @@ import androidx.core.content.ContextCompat
 import com.screencorder.app.R
 
 /**
- * Quick Settings tile ("Grabar pantalla") in the status-bar shade.
+ * Quick Settings tile ("Record screen") in the status-bar shade.
  *
  * Tap behaviour:
  *  - Not recording  → opens [ConsentActivity] (audio permission if the saved
@@ -60,7 +60,7 @@ class RecorderTileService : TileService() {
             },
         )
         tile.state = when {
-            RecordingService.isPaused -> Tile.STATE_ACTIVE // subtitle says "En pausa"
+            RecordingService.isPaused -> Tile.STATE_ACTIVE // subtitle says "Paused"
             RecordingService.isRecording -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
