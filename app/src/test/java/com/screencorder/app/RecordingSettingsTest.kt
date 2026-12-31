@@ -47,7 +47,7 @@ class RecordingSettingsTest {
             EncoderCapabilities.fitSize(1080, 2400, ResolutionMode.NATIVE),
         )
         assertEquals(
-            1080 to 1920,
+            864 to 1920,
             EncoderCapabilities.fitSize(1080, 2400, ResolutionMode.FULL_HD),
         )
     }

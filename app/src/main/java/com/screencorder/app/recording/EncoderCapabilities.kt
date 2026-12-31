@@ -57,15 +57,17 @@ object EncoderCapabilities {
         )
     }
 
-    /** Size that fits the requested [mode] without ever upscaling, even-aligned. */
+    /**
+     * Size that fits the requested [mode] without ever upscaling, even-aligned.
+     * Limits apply to the long/short edges, so portrait screens get e.g.
+     * 864x1920 for FULL_HD instead of being squeezed into a landscape box.
+     */
     fun fitSize(displayWidth: Int, displayHeight: Int, mode: ResolutionMode): Pair<Int, Int> {
-        val scale = min(
-            1.0,
-            min(
-                mode.maxWidth.toDouble() / displayWidth.coerceAtLeast(1),
-                mode.maxHeight.toDouble() / displayHeight.coerceAtLeast(1),
-            ),
-        )
+        val longLimit = maxOf(mode.maxWidth, mode.maxHeight).toDouble()
+        val shortLimit = minOf(mode.maxWidth, mode.maxHeight).toDouble()
+        val displayLong = maxOf(displayWidth, displayHeight).coerceAtLeast(1).toDouble()
+        val displayShort = minOf(displayWidth, displayHeight).coerceAtLeast(1).toDouble()
+        val scale = min(1.0, min(longLimit / displayLong, shortLimit / displayShort))
         val width = alignDownEven((displayWidth * scale).toInt())
         val height = alignDownEven((displayHeight * scale).toInt())
         return width to height
