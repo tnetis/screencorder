@@ -41,6 +41,7 @@ data class RecordingSettings(
     val audioSource: AudioSourceMode = AudioSourceMode.NONE,
     val audioBitrateKbps: Int = DEFAULT_AUDIO_BITRATE_KBPS,
     val stopOnScreenOff: Boolean = true,
+    val showFloatingControls: Boolean = true,
 ) {
     val usesAudio: Boolean get() = audioSource != AudioSourceMode.NONE
 

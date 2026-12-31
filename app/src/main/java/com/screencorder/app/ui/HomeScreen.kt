@@ -1,5 +1,8 @@
 package com.screencorder.app.ui
 
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,7 +74,8 @@ fun HomeScreen(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    val metrics = LocalContext.current.resources.displayMetrics
+    val context = LocalContext.current
+    val metrics = context.resources.displayMetrics
 
     fun resolutionSize(mode: ResolutionMode): String {
         val (w, h) = EncoderCapabilities.fitSize(metrics.widthPixels, metrics.heightPixels, mode)
@@ -274,6 +278,25 @@ fun HomeScreen(
             description = "Terminar la grabación y guardarla al bloquear la pantalla",
             checked = settings.stopOnScreenOff,
             onCheckedChange = { onSettingsChange(settings.copy(stopOnScreenOff = it)) },
+        )
+        SwitchRow(
+            title = "Mostrar control flotante",
+            description = "Pastilla sobre otras apps durante la grabación (requiere permiso de superposición)",
+            checked = settings.showFloatingControls,
+            onCheckedChange = { enabled ->
+                onSettingsChange(settings.copy(showFloatingControls = enabled))
+                if (enabled && !Settings.canDrawOverlays(context)) {
+                    val intent = Intent(
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + context.packageName),
+                    )
+                    try {
+                        context.startActivity(intent)
+                    } catch (_: Exception) {
+                        // No settings app available: overlay stays hidden.
+                    }
+                }
+            },
         )
 
         if (message != null) {

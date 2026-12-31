@@ -1,0 +1,90 @@
+package com.screencorder.app.recording
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import com.screencorder.app.data.RecordingSettings
+import com.screencorder.app.data.SettingsRepository
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * Transparent trampoline launched by the Quick Settings tile.
+ *
+ * A tile cannot show the MediaProjection consent dialog itself, so this
+ * activity: (1) loads the saved settings, (2) requests RECORD_AUDIO first
+ * when the saved configuration needs it, (3) shows the system capture
+ * consent, and (4) starts [RecordingService] with the one-time token.
+ * It finishes immediately afterwards and never enters the recents list.
+ */
+class ConsentActivity : ComponentActivity() {
+
+    private val settingsRepository by lazy { SettingsRepository(this) }
+    private val mediaProjectionManager by lazy {
+        getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    }
+
+    private var pendingSettings: RecordingSettings? = null
+
+    private val projectionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val settings = pendingSettings
+        val data = result.data
+        if (result.resultCode == RESULT_OK && data != null && settings != null) {
+            val intent = Intent(this, RecordingService::class.java).setAction(
+                RecordingService.ACTION_START,
+            )
+            RecordingService.putRecordingRequest(intent, result.resultCode, data, settings)
+            ContextCompat.startForegroundService(this, intent)
+        } else {
+            Toast.makeText(this, "Grabación cancelada: permiso denegado", Toast.LENGTH_LONG).show()
+        }
+        finish()
+    }
+
+    private val audioPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            launchProjectionConsent()
+        } else {
+            Toast.makeText(
+                this,
+                "Se necesita el permiso de audio para grabar con sonido",
+                Toast.LENGTH_LONG,
+            ).show()
+            finish()
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        lifecycleScope.launch {
+            val settings = settingsRepository.settings.first()
+            pendingSettings = settings
+            val needsAudioPermission = settings.usesAudio &&
+                ContextCompat.checkSelfPermission(
+                    this@ConsentActivity,
+                    Manifest.permission.RECORD_AUDIO,
+                ) != PackageManager.PERMISSION_GRANTED
+            if (needsAudioPermission) {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                launchProjectionConsent()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun launchProjectionConsent() {
+        projectionLauncher.launch(mediaProjectionManager.createScreenCaptureIntent())
+    }
+}

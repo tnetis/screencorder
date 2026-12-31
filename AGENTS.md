@@ -34,6 +34,9 @@ Repositorio: **https://github.com/tnetis/screencorder** · Carpeta local:
    `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`,
    `RECORD_AUDIO` (solo si el usuario elige grabar audio; se comprueba igual
    antes de construir el `AudioRecord`) y `POST_NOTIFICATIONS` (Android 13+).
+   `SYSTEM_ALERT_WINDOW` solo habilita el control flotante opcional durante la
+   grabación (acceso especial: lo concede el usuario en Ajustes, nunca se
+   da por hecho; sin él simplemente no hay pastilla flotante).
    Sin permisos amplios de almacenamiento: todo vía `MediaStore` con
    `IS_PENDING` (visible solo al terminar bien).
 3. **`minSdk 29`:** nada de APIs > 29 sin guarda `Build.VERSION`. Ojo a constantes
@@ -80,9 +83,14 @@ app/src/main/java/com/screencorder/app/
 │   ├── ScreenRecorderEngine.kt      # VirtualDisplay + MediaCodec(video) + MediaMuxer único;
 │   │                                # cola de muestras hasta tener todos los tracks; pausa =
 │   │                                # soltar/recrear el VirtualDisplay sobre la misma Surface
+│   ├── RecorderTileService.kt       # Tile de Ajustes rápidos («Grabar pantalla»):
+│   │                                # toca → ConsentActivity; grabando → Detener; pausa → Reanudar
+│   ├── ConsentActivity.kt           # Trampolín transparente del tile: carga ajustes,
+│   │                                # pide RECORD_AUDIO si hace falta y consentimiento de captura
 │   └── RecordingService.kt          # Foreground service: startForeground ANTES de
 │                                    # getMediaProjection; tipos dinámicos; notificación
-│                                    # Pausar/Reanudar/Detener; flags isRecording/isPaused
+│                                    # Pausar/Reanudar/Detener con resumen; pastilla flotante
+│                                    # opcional durante la grabación; flags isRecording/isPaused
 └── ui/
     └── HomeScreen.kt                # Ajustes, controles Grabar/Pausar/Detener y lista
 ```
@@ -269,9 +277,10 @@ esto no se puede verificar aquí):
 - [ ] Fase 4 — validación en dispositivo real (§10) + tests extra donde aporten
       (p. ej. formateos de duración/tamaño si se extraen a `data/`).
 - [ ] Fase 5 — firma de releases (§11) y primer tag `v0.2.0`/`v1.0.0`.
-- [ ] Opcional: Quick Settings Tile (`TileService`) para grabar sin abrir la app
+- [x] Opcional: Quick Settings Tile (`TileService`) para grabar sin abrir la app
       (reutiliza el mismo flujo de permisos; el token lo pide la Activity).
-- [ ] Opcional: botón flotante — descartado de momento por invasivo.
+- [x] Opcional: control flotante durante la grabación (pastilla inferior estilo
+      HyperOS: detener/pausar/carpeta/ajustes/cerrar; requiere `SYSTEM_ALERT_WINDOW`).
 - [ ] Migrar los textos de UI aún "hardcoded" en español a `strings.xml`.
 
 ## 13. Mantenimiento recurrente

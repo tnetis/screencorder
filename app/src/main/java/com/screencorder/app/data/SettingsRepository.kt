@@ -29,6 +29,7 @@ class SettingsRepository(context: Context) {
             audioSource = prefs[KEY_AUDIO_SOURCE].toEnum(AudioSourceMode.NONE),
             audioBitrateKbps = prefs[KEY_AUDIO_BITRATE] ?: RecordingSettings.DEFAULT_AUDIO_BITRATE_KBPS,
             stopOnScreenOff = prefs[KEY_STOP_ON_SCREEN_OFF] ?: true,
+            showFloatingControls = prefs[KEY_SHOW_FLOATING_CONTROLS] ?: true,
         ).sanitized()
     }
 
@@ -42,6 +43,7 @@ class SettingsRepository(context: Context) {
             prefs[KEY_AUDIO_SOURCE] = s.audioSource.name
             prefs[KEY_AUDIO_BITRATE] = s.audioBitrateKbps
             prefs[KEY_STOP_ON_SCREEN_OFF] = s.stopOnScreenOff
+            prefs[KEY_SHOW_FLOATING_CONTROLS] = s.showFloatingControls
         }
     }
 
@@ -56,5 +58,6 @@ class SettingsRepository(context: Context) {
         val KEY_AUDIO_SOURCE = stringPreferencesKey("audio_source")
         val KEY_AUDIO_BITRATE = intPreferencesKey("audio_bitrate_kbps")
         val KEY_STOP_ON_SCREEN_OFF = booleanPreferencesKey("stop_on_screen_off")
+        val KEY_SHOW_FLOATING_CONTROLS = booleanPreferencesKey("show_floating_controls")
     }
 }

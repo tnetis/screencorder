@@ -19,6 +19,9 @@
     <!-- Persistent recording notification (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Optional floating controls during recording (special app access, off until granted) -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
@@ -42,6 +45,28 @@
             android:name=".recording.RecordingService"
             android:exported="false"
             android:foregroundServiceType="mediaProjection|microphone" />
+
+        <!-- Quick Settings tile (status bar shade) to start recording fast -->
+        <service
+            android:name=".recording.RecorderTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_record"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- Transparent trampoline used by the tile: consent + audio permission -->
+        <activity
+            android:name=".recording.ConsentActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:theme="@style/Theme.ScreenRecorder.Translucent" />
 
     </application>
 

@@ -10,4 +10,8 @@
     <string name="notification_paused_title">Grabación en pausa</string>
     <string name="notification_paused_text">Pulsa Reanudar para continuar</string>
     <string name="recording_saved_toast">Grabación guardada en Movies/ScreenRecorder</string>
+    <string name="tile_label">Grabar pantalla</string>
+    <string name="tile_subtitle_idle">Toca para grabar</string>
+    <string name="tile_subtitle_recording">Grabando…</string>
+    <string name="tile_subtitle_paused">En pausa — toca para reanudar</string>
 </resources>

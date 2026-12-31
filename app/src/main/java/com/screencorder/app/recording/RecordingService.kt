@@ -10,12 +10,23 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.IBinder
+import android.os.Looper
+import android.provider.MediaStore
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.WindowManager
+import android.widget.ImageView
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
+import com.screencorder.app.MainActivity
 import com.screencorder.app.R
 import com.screencorder.app.data.AudioSourceMode
 import com.screencorder.app.data.FrameRate
@@ -39,20 +50,27 @@ class RecordingService : Service() {
     private var startedAtMs: Long = 0L
     private var screenOffReceiver: BroadcastReceiver? = null
     private var activeSummary: String? = null
+    private var activeForegroundType: Int =
+        ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+    private var overlayView: View? = null
+    private var overlayPauseButton: ImageView? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                refreshForegroundIfRecording()
                 stopRecording()
                 return START_NOT_STICKY
             }
             ACTION_PAUSE -> {
+                refreshForegroundIfRecording()
                 engine?.pause()
                 return START_STICKY
             }
             ACTION_RESUME -> {
+                refreshForegroundIfRecording()
                 engine?.resume()
                 return START_STICKY
             }
@@ -69,6 +87,8 @@ class RecordingService : Service() {
         isRecording = false
         isPaused = false
         unregisterScreenOffReceiver()
+        hideFloatingControls()
+        RecorderTileService.refresh(this)
         try {
             engine?.stop()
         } catch (_: Exception) {
@@ -106,6 +126,7 @@ class RecordingService : Service() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
         }
         startedAtMs = System.currentTimeMillis()
+        activeForegroundType = foregroundType
         startForeground(
             NOTIFICATION_ID,
             buildNotification(startedAtMs),
@@ -131,6 +152,8 @@ class RecordingService : Service() {
             listener = object : ScreenRecorderEngine.Listener {
                 override fun onStarted() {
                     isRecording = true
+                    RecorderTileService.refresh(this@RecordingService)
+                    showFloatingControlsIfEnabled(settings)
                 }
 
                 override fun onFinished(uri: android.net.Uri) {
@@ -140,6 +163,8 @@ class RecordingService : Service() {
                     isPaused = false
                     engine = null
                     unregisterScreenOffReceiver()
+                    hideFloatingControls()
+                    RecorderTileService.refresh(this@RecordingService)
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     showToast(
@@ -162,11 +187,15 @@ class RecordingService : Service() {
                 override fun onPaused() {
                     isPaused = true
                     refreshNotification()
+                    updateOverlayPauseIcon()
+                    RecorderTileService.refresh(this@RecordingService)
                 }
 
                 override fun onResumed() {
                     isPaused = false
                     refreshNotification()
+                    updateOverlayPauseIcon()
+                    RecorderTileService.refresh(this@RecordingService)
                 }
             },
         )
@@ -217,6 +246,142 @@ class RecordingService : Service() {
         }
     }
 
+    /**
+     * Re-asserts foreground state when an external action (QS tile) targets
+     * the already-running service via startForegroundService().
+     */
+    private fun refreshForegroundIfRecording() {
+        if (engine == null) return
+        try {
+            startForeground(NOTIFICATION_ID, buildNotification(startedAtMs), activeForegroundType)
+        } catch (_: Exception) {
+            // Service is finishing anyway.
+        }
+    }
+
+    // ------------------------------------------------------- floating controls
+
+    private fun showFloatingControlsIfEnabled(settings: RecordingSettings) {
+        if (!settings.showFloatingControls) return
+        android.os.Handler(Looper.getMainLooper()).post { showFloatingControlsNow() }
+    }
+
+    private fun showFloatingControlsNow() {
+        if (overlayView != null) return
+        if (!Settings.canDrawOverlays(this)) return
+        val windowManager = getSystemService(WINDOW_MANAGER) as? WindowManager ?: return
+        val density = resources.displayMetrics.density
+        fun px(value: Int): Int = (value * density).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(px(6), px(6), px(6), px(6))
+            background = GradientDrawable().apply {
+                cornerRadius = px(28).toFloat()
+                setColor(0xCC000000.toInt())
+            }
+        }
+
+        fun pillButton(drawableRes: Int, description: String, onClick: () -> Unit): ImageView =
+            ImageView(this).apply {
+                setImageResource(drawableRes)
+                contentDescription = description
+                scaleType = ImageView.ScaleType.CENTER_INSIDE
+                setPadding(px(10), px(10), px(10), px(10))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(0x33FFFFFF)
+                }
+                layoutParams = LinearLayout.LayoutParams(px(48), px(48)).apply {
+                    marginStart = px(3)
+                    marginEnd = px(3)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onClick() }
+            }
+
+        val stopButton = pillButton(R.drawable.ic_floating_stop, "Detener") { stopRecording() }
+        (stopButton.background as? GradientDrawable)?.setColor(0xFFE53935.toInt())
+        val pauseButton = pillButton(R.drawable.ic_floating_pause, "Pausar o reanudar") {
+            val current = engine
+            if (current != null) {
+                if (isPaused) current.resume() else current.pause()
+            }
+        }
+        overlayPauseButton = pauseButton
+        val folderButton = pillButton(R.drawable.ic_floating_folder, "Grabaciones") {
+            openRecordingsFolder()
+        }
+        val settingsButton = pillButton(R.drawable.ic_floating_settings, "Ajustes") {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }
+        val closeButton = pillButton(R.drawable.ic_floating_close, "Ocultar") {
+            hideFloatingControls()
+        }
+        root.addView(stopButton)
+        root.addView(pauseButton)
+        root.addView(folderButton)
+        root.addView(settingsButton)
+        root.addView(closeButton)
+
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = px(24)
+        }
+        try {
+            windowManager.addView(root, params)
+            overlayView = root
+        } catch (_: Exception) {
+            overlayView = null
+            overlayPauseButton = null
+        }
+    }
+
+    private fun hideFloatingControls() {
+        android.os.Handler(Looper.getMainLooper()).post {
+            val view = overlayView ?: return@post
+            overlayView = null
+            overlayPauseButton = null
+            try {
+                (getSystemService(WINDOW_MANAGER) as WindowManager).removeViewImmediate(view)
+            } catch (_: Exception) {
+                // Already removed.
+            }
+        }
+    }
+
+    private fun updateOverlayPauseIcon() {
+        android.os.Handler(Looper.getMainLooper()).post {
+            overlayPauseButton?.setImageResource(
+                if (isPaused) R.drawable.ic_floating_play else R.drawable.ic_floating_pause,
+            )
+        }
+    }
+
+    private fun openRecordingsFolder() {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, "video/*")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            showToast("Sin app de galería disponible")
+        }
+    }
+
     private fun stopRecording() {
         val current = engine ?: run {
             stopSelf()
@@ -232,6 +397,8 @@ class RecordingService : Service() {
         engine = null
         activeSummary = null
         unregisterScreenOffReceiver()
+        hideFloatingControls()
+        RecorderTileService.refresh(this)
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
         } catch (_: Exception) {
@@ -336,6 +503,7 @@ class RecordingService : Service() {
         private const val EXTRA_AUDIO_SOURCE = "audio_source"
         private const val EXTRA_AUDIO_BITRATE = "audio_bitrate_kbps"
         private const val EXTRA_STOP_ON_SCREEN_OFF = "stop_on_screen_off"
+        private const val EXTRA_SHOW_FLOATING_CONTROLS = "show_floating_controls"
 
         private const val RESULT_CANCELED_FALLBACK = 0 // Activity.RESULT_CANCELED
         private const val CHANNEL_ID = "recording"
@@ -367,6 +535,7 @@ class RecordingService : Service() {
             intent.putExtra(EXTRA_AUDIO_SOURCE, s.audioSource.name)
             intent.putExtra(EXTRA_AUDIO_BITRATE, s.audioBitrateKbps)
             intent.putExtra(EXTRA_STOP_ON_SCREEN_OFF, s.stopOnScreenOff)
+            intent.putExtra(EXTRA_SHOW_FLOATING_CONTROLS, s.showFloatingControls)
         }
 
         private fun settingsFromIntent(intent: Intent?): RecordingSettings {
@@ -405,6 +574,7 @@ class RecordingService : Service() {
                     RecordingSettings.DEFAULT_AUDIO_BITRATE_KBPS,
                 ),
                 stopOnScreenOff = intent.getBooleanExtra(EXTRA_STOP_ON_SCREEN_OFF, true),
+                showFloatingControls = intent.getBooleanExtra(EXTRA_SHOW_FLOATING_CONTROLS, true),
             ).sanitized()
         }
     }
