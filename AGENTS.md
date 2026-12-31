@@ -191,6 +191,7 @@ resincroniza vía *pack*. Pasos:
 ## 7. Estilo y convenciones de código
 
 - Kotlin, estilo oficial (`kotlin.code.style=official` ya está en `gradle.properties`).
+- **Tema oscuro forzado** (`darkColorScheme()` + `SystemBarStyle.dark`): la app se ve como la página de ajustes del sistema aunque el teléfono esté en modo claro. No cambiar a seguir el sistema sin pedirlo.
 - Commits convencionales en inglés: `feat:`, `fix:`, `chore:`… Un cambio = un commit.
 - Nombres de ajustes/strings de UI en español (interfaz en español); código en inglés.
 - Preferir funciones/frameworks ya presentes; dependencia nueva = justificación
