@@ -26,7 +26,8 @@ localmente en el dispositivo.
   está completo) y notificación persistente con **Pausar/Reanudar** y **Detener**.
 - **Acceso rápido** en el panel de ajustes rápidos (tile «Grabar pantalla») que abre la
   **cápsula flotante** para empezar a grabar sin cambiar de app; la cápsula se oculta en
-  cuanto empieza la grabación para no salir en el video y el botón de ajustes abre esta pantalla
+  cuanto empieza la grabación para no salir en el video (es arrastrable por toda la pantalla
+  con límites en los bordes, manteniendo el dedo y deslizando) y el botón de ajustes abre esta pantalla
   (requiere el permiso de superposición, opcional).
 - **Pausa/reanudar** sin cortar el archivo: la imagen se congela en la pausa
   y el audio mantiene la sincronía al reanudar.

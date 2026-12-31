@@ -19,7 +19,9 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -52,6 +54,64 @@ class RecordingService : Service() {
     private var activeForegroundType: Int =
         ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
     private var overlayView: View? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+    private var dragStartRawX = 0f
+    private var dragStartRawY = 0f
+    private var dragStartX = 0
+    private var dragStartY = 0
+    private var isDraggingOverlay = false
+
+    /**
+     * Drag handling shared by the capsule root and its buttons: once the
+     * finger moves past touch slop the capsule follows it (clamped to the
+     * screen) and the eventual UP is consumed so no button click fires.
+     * Plain taps (no significant movement) fall through to the buttons.
+     */
+    private val overlayDragListener = object : View.OnTouchListener {
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val root = overlayView ?: return false
+            val params = overlayParams ?: return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    dragStartRawX = event.rawX
+                    dragStartRawY = event.rawY
+                    dragStartX = params.x
+                    dragStartY = params.y
+                    isDraggingOverlay = false
+                    return false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - dragStartRawX
+                    val dy = event.rawY - dragStartRawY
+                    if (!isDraggingOverlay) {
+                        val slop = ViewConfiguration.get(this@RecordingService)
+                            .scaledTouchSlop.toFloat()
+                        if (dx * dx + dy * dy <= slop * slop) return false
+                        isDraggingOverlay = true
+                    }
+                    val metrics = this@RecordingService.resources.displayMetrics
+                    val maxX = (metrics.widthPixels - root.width).coerceAtLeast(0)
+                    val maxY = (metrics.heightPixels - root.height).coerceAtLeast(0)
+                    params.x = (dragStartX + dx.toInt()).coerceIn(0, maxX)
+                    params.y = (dragStartY + dy.toInt()).coerceIn(0, maxY)
+                    try {
+                        val wm = this@RecordingService
+                            .getSystemService(WINDOW_SERVICE) as WindowManager
+                        wm.updateViewLayout(root, params)
+                    } catch (_: Exception) {
+                        // Window gone: next show resets the position.
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasDragging = isDraggingOverlay
+                    isDraggingOverlay = false
+                    return wasDragging
+                }
+                else -> return false
+            }
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -317,6 +377,7 @@ class RecordingService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
             setPadding(px(6), px(6), px(6), px(6))
             background = GradientDrawable().apply {
                 cornerRadius = px(28).toFloat()
@@ -341,6 +402,7 @@ class RecordingService : Service() {
                 isClickable = true
                 isFocusable = true
                 setOnClickListener { onClick() }
+                setOnTouchListener(overlayDragListener)
             }
 
         val recordButton = pillButton(R.drawable.ic_floating_record, "Grabar") {
@@ -365,6 +427,14 @@ class RecordingService : Service() {
         root.addView(recordButton)
         root.addView(settingsButton)
         root.addView(closeButton)
+        root.setOnTouchListener(overlayDragListener)
+
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        val screenWidth = resources.displayMetrics.widthPixels
+        val screenHeight = resources.displayMetrics.heightPixels
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -373,14 +443,17 @@ class RecordingService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-            y = px(24)
+            gravity = Gravity.TOP or Gravity.START
+            x = ((screenWidth - root.measuredWidth) / 2).coerceAtLeast(0)
+            y = (screenHeight - root.measuredHeight - px(24)).coerceAtLeast(0)
         }
+        overlayParams = params
         try {
             windowManager.addView(root, params)
             overlayView = root
         } catch (e: Exception) {
             overlayView = null
+            overlayParams = null
             showToast("No se pudo mostrar la cápsula: ${e.message}")
         }
     }
@@ -418,6 +491,8 @@ class RecordingService : Service() {
     private fun hideFloatingControlsNow() {
         val view = overlayView ?: return
         overlayView = null
+        overlayParams = null
+        isDraggingOverlay = false
         try {
             (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(view)
         } catch (_: Exception) {
