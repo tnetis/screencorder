@@ -38,6 +38,7 @@ class RecordingService : Service() {
     private var engine: ScreenRecorderEngine? = null
     private var startedAtMs: Long = 0L
     private var screenOffReceiver: BroadcastReceiver? = null
+    private var activeSummary: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,6 +80,13 @@ class RecordingService : Service() {
 
     private fun startRecording(intent: Intent?) {
         val settings = settingsFromIntent(intent)
+        val metricsForSummary = resources.displayMetrics
+        val resolvedForSummary = EncoderCapabilities.resolve(
+            settings,
+            metricsForSummary.widthPixels,
+            metricsForSummary.heightPixels,
+        )
+        activeSummary = settings.summaryLine(resolvedForSummary.width, resolvedForSummary.height)
         @Suppress("DEPRECATION")
         val resultData: Intent? = intent?.getParcelableExtra(EXTRA_RESULT_DATA)
         val resultCode = intent?.getIntExtra(EXTRA_RESULT_CODE, RESULT_CANCELED_FALLBACK)
@@ -126,13 +134,21 @@ class RecordingService : Service() {
                 }
 
                 override fun onFinished(uri: android.net.Uri) {
+                    val summary = activeSummary
+                    activeSummary = null
                     isRecording = false
                     isPaused = false
                     engine = null
                     unregisterScreenOffReceiver()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
-                    showToast(getString(R.string.recording_saved_toast))
+                    showToast(
+                        if (summary != null) {
+                            "Grabación guardada\n$summary"
+                        } else {
+                            getString(R.string.recording_saved_toast)
+                        },
+                    )
                 }
 
                 override fun onError(message: String, cause: Throwable?) {
@@ -214,6 +230,7 @@ class RecordingService : Service() {
         isRecording = false
         isPaused = false
         engine = null
+        activeSummary = null
         unregisterScreenOffReceiver()
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -282,13 +299,11 @@ class RecordingService : Service() {
                 ),
             )
             .setContentText(
-                getString(
-                    if (isPaused) {
-                        R.string.notification_paused_text
-                    } else {
-                        R.string.notification_recording_text
-                    },
-                ),
+                if (isPaused) {
+                    getString(R.string.notification_paused_text)
+                } else {
+                    activeSummary ?: getString(R.string.notification_recording_text)
+                },
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)

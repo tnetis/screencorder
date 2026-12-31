@@ -1,8 +1,10 @@
 package com.screencorder.app
 
 import com.screencorder.app.data.AudioSourceMode
+import com.screencorder.app.data.FrameRate
 import com.screencorder.app.data.RecordingSettings
 import com.screencorder.app.data.ResolutionMode
+import com.screencorder.app.data.VideoCodec
 import com.screencorder.app.recording.EncoderCapabilities
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -19,6 +21,25 @@ class RecordingSettingsTest {
 
         assertEquals(90.0, videoOnly.estimatedMegabytesPerMinute(), 0.01)
         assertEquals(91.44, withAudio.estimatedMegabytesPerMinute(), 0.01)
+    }
+
+    @Test
+    fun summaryLineDescribesEffectiveSetup() {
+        val settings = RecordingSettings(
+            frameRate = FrameRate.FPS_60,
+            videoBitrateMbps = 24,
+            codec = VideoCodec.HEVC,
+            audioSource = AudioSourceMode.INTERNAL,
+            audioBitrateKbps = 128,
+        )
+        assertEquals(
+            "610×1280 · 60 FPS · H.265 · 24 Mbps · Audio del teléfono · 128 kbps",
+            settings.summaryLine(610, 1280),
+        )
+        assertEquals(
+            "610×1280 · 60 FPS · H.265 · 24 Mbps · Sin audio",
+            settings.copy(audioSource = AudioSourceMode.NONE).summaryLine(610, 1280),
+        )
     }
 
     @Test

@@ -48,6 +48,18 @@ data class RecordingSettings(
 
     fun audioBitrateBps(): Int = if (usesAudio) sanitized().audioBitrateKbps * 1_000 else 0
 
+    /** One-line human summary, e.g. for the sticky bar, notification and saved toast. */
+    fun summaryLine(width: Int, height: Int): String {
+        val s = sanitized()
+        val audio = if (s.usesAudio) {
+            "${s.audioSource.label} · ${s.audioBitrateKbps} kbps"
+        } else {
+            "Sin audio"
+        }
+        return "${width}×${height} · ${s.frameRate.fps} FPS · ${s.codec.label} · " +
+            "${s.videoBitrateMbps} Mbps · $audio"
+    }
+
     /** Rough output size per recorded minute, in decimal megabytes. */
     fun estimatedMegabytesPerMinute(): Double {
         val s = sanitized()
